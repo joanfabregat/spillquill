@@ -36,7 +36,8 @@ These were proposed and not objected to. Follow them unless the owner says other
 
 - Write everything in **Swift**, in one Xcode project, with a shared Swift package. A shared Rust core was considered. It adds a second language and a binding layer for little shared logic, and only pays off if Windows, Linux or Android are planned.
 - Use `gpt-transcribe` and send the recording after the user stops. Live transcription costs nearly four times as much.
-- Build the Mac app first, then prove the iOS keyboard handoff before building the rest of the iOS app.
+- Build the Mac app first, then prove recording from the iOS keyboard before building the rest of the iOS app.
+- On iOS, try **recording inside the keyboard** first, and keep recording in the main app as the fallback. See section 6.
 
 ### Out of scope for the first version
 
@@ -64,17 +65,26 @@ Pressing Escape to cancel a recording is a suggested addition.
 
 ### iPhone and iPad
 
-1. The user taps the mic button on the Yapparrot keyboard.
-2. If the main app is not ready, the user has to go to it so that it can start a microphone session. They then switch back to the app they were typing in.
-3. The main app stays ready in the background for a limited time, for example 10 minutes, configurable.
-4. During that time, the keyboard starts and stops recording without leaving the current app.
-5. The main app transcribes the audio, and the keyboard inserts the result at the cursor.
+**Preferred: recording inside the keyboard**
+
+1. The user taps the mic button on the Yapparrot keyboard. Recording starts without leaving the current app.
+2. The user taps again to stop.
+3. The text is inserted at the cursor.
+
+**Fallback: recording in the main app**
+
+1. The user taps the mic button. If the main app is not ready, the user has to go to it so that it can start a microphone session, then switch back.
+2. The main app stays ready in the background for a limited time, configurable, 5 minutes by default.
+3. During that time, the keyboard starts and stops recording without leaving the current app.
+4. The main app transcribes the audio, and the keyboard inserts the result at the cursor.
+
+Milestone 2 decides which method ships, or whether both do.
 
 The **keyboard** has a mic button, the latest five transcripts (tap to insert), space, delete, return, and a switch-keyboard key when iOS asks for one. It has no letter keys.
 
-The **main app** has the microphone session, the history, and settings for the API key, vocabulary and languages. It also guides the user through enabling the keyboard and Full Access.
+The **main app** has the history, the fallback microphone session, and settings for the API key, vocabulary and languages. It also asks for microphone permission and guides the user through enabling the keyboard and Full Access.
 
-While a session is ready, iOS shows its microphone indicator and the app uses some battery. Say so in the app. Only audio between start and stop may be saved or sent.
+With the fallback method, while a session is ready, iOS shows its microphone indicator and the app uses some battery. Say so in the app. Only audio between start and stop may be saved or sent.
 
 ### Settings on every platform
 
@@ -84,7 +94,7 @@ While a session is ready, iOS shows its microphone indicator and the app uses so
 - Replacements: "heard" → "wanted" pairs, applied after transcription
 - Clear history
 - Mac only: the global shortcut, and launch at login
-- iOS only: how long the microphone session stays ready
+- iOS only: how long the fallback microphone session stays ready
 
 ## 4. Architecture
 
@@ -92,12 +102,14 @@ While a session is ready, iOS shows its microphone indicator and the app uses so
 |---|---|
 | `YapparrotCore` (Swift package) | OpenAI client, history, vocabulary, replacements, settings, Keychain access, recording logic that both platforms share |
 | Mac app | Menu bar, global shortcut, paste, permissions |
-| iOS app | Microphone session, transcription, settings, onboarding |
-| iOS keyboard extension | Start/stop requests, inserting text, recent transcripts |
+| iOS app | Settings, history, permissions, onboarding, and the fallback microphone session |
+| iOS keyboard extension | Recording (preferred method) or start/stop requests (fallback), inserting text, recent transcripts |
 
 Keep the core free of UI and platform code so that it can be unit-tested without a microphone or network.
 
-On iOS, the keyboard and the app are separate processes. Share data through an **App Group**. Darwin notifications are a reasonable way to signal "start", "stop" and "result ready", with the shared container holding the actual state. Give each recording an ID so that a result is inserted only once, and never by a keyboard that did not ask for it.
+On iOS, the keyboard and the app are separate processes. Share data through an **App Group**. For the fallback method, Darwin notifications are a reasonable way to signal "start", "stop" and "result ready", with the shared container holding the actual state. Give each recording an ID so that a result is inserted only once, and never by a keyboard that did not ask for it.
+
+With the preferred method, the main app may not be running, so **the keyboard probably has to call OpenAI itself**. It would then need network access and the API key, read from a Keychain access group shared with the app. Keep the OpenAI client in `YapparrotCore` small enough to run in the keyboard.
 
 ## 5. OpenAI integration
 
@@ -147,14 +159,34 @@ curl https://api.openai.com/v1/audio/transcriptions \
 
 ### iOS and iPadOS
 
-- **A keyboard extension cannot use the microphone.** Apple's documentation lists no microphone access for custom keyboards. Recording must happen in the main app.
-- **Full Access is required** for the keyboard to write to the shared container. iOS shows a strong warning when the user enables it. The keyboard itself must make no network requests, and the app should say so.
-- **Apple documents no way for a keyboard to open its main app** on the pages checked, and no way to send the user back automatically. This is the largest unknown: see milestone 2.
-- Background recording needs the audio background mode and an active session. Handle calls, Siri, headphone changes and iOS ending the app.
-- `AudioRecordingIntent` can start a recording from the Action Button or Control Center. It needs iOS 18 or later and an active Live Activity for as long as recording lasts. It is a good fallback if the keyboard cannot open the app.
+- **A keyboard extension has no direct microphone access**, according to Apple's documentation. There are two known ways around this, described below.
+- **Full Access is required** for the keyboard to use the network or write to the shared container. iOS shows a strong warning when the user enables it. The app should explain exactly what the keyboard sends, and to whom.
+- The fallback method needs the audio background mode and an active session. Handle calls, Siri, headphone changes and iOS ending the app.
+- `AudioRecordingIntent` can start a recording from the Action Button or Control Center. It needs iOS 18 or later and an active Live Activity for as long as recording lasts. It is another way to start the fallback method.
 - iOS replaces custom keyboards in password fields and phone pads, and apps can block them entirely.
 - Show a switch-keyboard key when `needsInputModeSwitchKey` is true.
-- Keyboard extensions have an unspecified memory limit that varies by device. Keep the extension light and never load audio in it.
+- Keyboard extensions have an unspecified memory limit that varies by device. Keep the extension light. Cap the recording length, and write audio to disk as it arrives instead of holding it in memory.
+
+#### Method A, preferred: record inside the keyboard
+
+The keyboard holds a nearly invisible `WKWebView` whose page records with `getUserMedia`. WebKit captures the audio in a separate process and passes it to the keyboard. Microphone permission is granted once, in the main app. Several open-source keyboards work this way (see section 10).
+
+- **Advantages:** no app switch, no background session.
+- **Fragile:** this is a workaround, not a documented feature. An iOS update could break it.
+- The open-source examples make the page stop the microphone if the keyboard stops responding. Do the same, so that recording can never continue unseen.
+- Their READMEs do not say whether it works on iPad.
+
+#### Method B, fallback: record in the main app
+
+The keyboard opens the main app, which starts a microphone session and stays ready in the background.
+
+- **Apple documents no way for a keyboard to open its main app** on the pages checked. Some projects use a custom URL scheme.
+- **There is no public way to find out which app the user came from.** An Apple engineer confirmed this in June 2026. Plan for the user to switch back by hand, and show them how.
+- It also covers cases where method A is unavailable. One commercial dictation keyboard documents using the app this way when Lockdown Mode is on.
+
+#### App Review
+
+This matters only for TestFlight's external testers or the App Store, not for personal installs from Xcode. **Read guideline 4.4.1 in full before any public release.** It says keyboards must stay functional without Full Access and must not launch apps other than Settings. Whether the main app counts as another app is unclear, and no Apple statement was found on recording through a web view. Either method could be rejected.
 
 ### Apple accounts
 
@@ -167,8 +199,8 @@ curl https://api.openai.com/v1/audio/transcriptions \
 
 1. **Never lose a dictation.** Save the transcript before pasting. If a request fails, keep the audio and offer a retry.
 2. Delete the audio once its transcript is saved, or when the user discards it.
-3. Store the API key in the **Keychain** only. Never put it in preferences, logs, the App Group container or error messages. The keyboard does not need it.
-4. Send audio only to OpenAI. No analytics, telemetry or other network calls.
+3. Store the API key in the **Keychain** only. Never put it in preferences, logs, the App Group container or error messages. Share it with the keyboard through a Keychain access group only if the keyboard calls OpenAI itself.
+4. Send audio only to OpenAI. No analytics, telemetry or other network calls. The keyboard must never send anything the user types. A recording web page must be bundled with the app and load nothing from the internet.
 5. Never log transcripts, vocabulary or audio content.
 6. Recording must always be visible to the user, and must only start from their action.
 7. Show errors in plain words, with separate messages for: no network, invalid key, no credit or rate limit, missing permission, recording too long, and no speech detected.
@@ -190,17 +222,29 @@ Done when:
 - Denying either permission gives a clear explanation, not a silent failure.
 - Unit tests cover the request format, error handling, history limit, replacements and keyword validation, without calling OpenAI.
 
-### Milestone 2: iOS handoff test
+### Milestone 2: iOS recording test
 
 Build the smallest app and keyboard that can answer these questions **on a real iPhone and iPad**. The simulator is not enough.
 
-1. Can the keyboard open the main app by a supported method? If not, how awkward is it to open the app by hand or with the Action Button?
-2. Can the main app keep its microphone session alive in the background while the user types elsewhere, and for how long?
-3. Can the keyboard reliably start and stop recording, and receive the text?
-4. What happens after a call, a lock, a force-quit or low memory?
-5. Does the keyboard work the same way on iPad, including in split view?
+**Method A, test first**
 
-**Stop here and report the results to the owner.** They decide whether the experience is good enough to continue. Do not use private Apple APIs to get around a limit, and report any method that App Review might reject.
+1. Can the keyboard record through a web view on the current iOS and iPadOS versions?
+2. Does it work in Messages, Mail, Notes and a browser?
+3. Does it work on iPad, including in split view?
+4. Can the keyboard send a recording to OpenAI and insert the text without exceeding its memory limit? Test a five-minute recording.
+5. Can it read the API key from a shared Keychain group?
+6. Does the microphone always stop when the keyboard is hidden, the app changes, the device locks or a call arrives?
+
+**Method B**
+
+7. Can the keyboard open the main app? If not, how awkward is it to open the app by hand or with the Action Button?
+8. Can the main app keep its microphone session alive in the background, and for how long?
+9. Can the keyboard reliably start and stop recording, and receive the text?
+10. What happens after a call, a lock, a force-quit or low memory?
+
+If method A works well on both devices, test only enough of method B to judge whether it is worth keeping as a fallback.
+
+**Stop here and report the results to the owner**, with a recommendation: method A, method B or both. They decide whether the experience is good enough to continue. Do not use private Apple APIs to get around a limit.
 
 ### Milestone 3: full iOS app and keyboard
 
@@ -209,7 +253,7 @@ Done when:
 - A new user can add a key, enable the keyboard and dictate, following only the in-app guidance.
 - Dictation works in Messages, Mail, Notes and a browser, on iPhone and iPad.
 - Each transcript is inserted exactly once.
-- The session ends at the chosen time, and the microphone indicator goes away.
+- The microphone indicator goes away when recording stops or, with the fallback method, when the session ends at the chosen time.
 - The latest five transcripts are available in both the app and the keyboard.
 
 ## 9. Open questions for the owner
@@ -229,11 +273,17 @@ A trademark search for the name has not been done. Do one before any public rele
 
 ## 10. Prior art
 
-These open-source Mac apps describe a similar idea. Their code has **not** been reviewed. Check the license before reusing anything.
+These open-source Mac apps describe a similar idea. None of the code in this section has been reviewed. Check the license before reusing anything.
 
 - [Dictate](https://github.com/minchenlee/dictate)
 - [Speaklet](https://github.com/DhayanandBaskar/speaklet)
 - [OpenDictate](https://github.com/HerrStolzier/OpenDictate)
+
+These MIT-licensed iOS keyboards are useful for milestone 2. Only their READMEs were read.
+
+- [ios-keyboard-dictation](https://github.com/stephancill/ios-keyboard-dictation): method A
+- [parakeet-keyboard](https://github.com/tgrozier25/parakeet-keyboard): method A. The author reports daily use on iOS 27, although this standalone version had not been run on a device
+- [muesli-ios](https://github.com/Muesli-HQ/muesli-ios): method B by default, with method A available
 
 ## 11. References
 
@@ -245,3 +295,7 @@ These open-source Mac apps describe a similar idea. Their code has **not** been 
 - [Apple: open access for a custom keyboard](https://developer.apple.com/documentation/uikit/configuring-open-access-for-a-custom-keyboard)
 - [Apple: AudioRecordingIntent](https://developer.apple.com/documentation/appintents/audiorecordingintent)
 - [Apple: developer membership comparison](https://developer.apple.com/support/compare-memberships/)
+- [Apple forum: returning to the host app after keyboard dictation](https://developer.apple.com/forums/thread/826851)
+- [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), section 4.4.1
+- [Wispr Flow: how its iOS keyboard records](https://docs.wisprflow.ai/articles/6269634092-adapting-to-ios-26-4)
+- [How KeyboardKit records inside a keyboard](https://dev.to/dishant0406/the-invisible-web-view-that-broke-ios-keyboard-dictation-open-2pac)
