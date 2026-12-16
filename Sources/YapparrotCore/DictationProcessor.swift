@@ -21,10 +21,20 @@ public final class DictationProcessor {
     /// On any failure or cancellation the audio is kept for a retry and the error is rethrown.
     /// The caller pastes only after this returns, so a transcript is always saved first.
     public func process(_ recording: Recording) async throws -> Transcript {
-        let text = try await transcriber.transcribe(fileAt: recording.url, options: settings.transcriptionOptions)
-        let transcript = Transcript(text: text)
-        try history.add(transcript)
-        recordings.discard(recording)
-        return transcript
+        do {
+            let raw = try await transcriber.transcribe(fileAt: recording.url, options: settings.transcriptionOptions)
+            // The transcriber may have finished just as the user cancelled.
+            try Task.checkCancellation()
+            let text = Replacements.apply(settings.replacements, to: raw)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { throw TranscriptionError.noSpeech }
+            let transcript = Transcript(text: text)
+            try history.add(transcript)
+            recordings.discard(recording)
+            return transcript
+        } catch {
+            recordings.keepForRetry(recording)
+            throw error
+        }
     }
 }

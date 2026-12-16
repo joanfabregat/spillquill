@@ -9,22 +9,75 @@ public final class AppSettings {
     public private(set) var vocabulary: [String] = []
     public private(set) var replacements: [Replacement] = []
 
-    public init(defaults: UserDefaults = .standard) {}
+    private let defaults: UserDefaults
+
+    private enum Key {
+        static let languages = "transcriptionLanguages"
+        static let vocabulary = "vocabulary"
+        static let replacements = "replacements"
+    }
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        languages = Self.strings(in: defaults, key: Key.languages)
+            .compactMap { try? Validation.language($0) }.withoutDuplicates()
+        vocabulary = Self.strings(in: defaults, key: Key.vocabulary)
+            .compactMap { try? Validation.term($0) }.withoutDuplicates()
+        if let data = defaults.object(forKey: Key.replacements) as? Data {
+            replacements = (try? JSONDecoder().decode([Replacement].self, from: data)) ?? []
+        }
+    }
 
     /// Throws `SettingsError.invalidLanguage` and changes nothing if a code is not valid.
-    public func setLanguages(_ codes: [String]) throws { languages = codes }
+    public func setLanguages(_ codes: [String]) throws {
+        languages = try codes.map(Validation.language).withoutDuplicates()
+        defaults.set(languages, forKey: Key.languages)
+    }
 
     /// Trims the term and ignores duplicates. Throws `SettingsError` if OpenAI would reject it.
-    public func addTerm(_ term: String) throws { vocabulary.append(term) }
-    public func removeTerm(_ term: String) { vocabulary.removeAll { $0 == term } }
+    public func addTerm(_ term: String) throws {
+        let term = try Validation.term(term)
+        guard !vocabulary.contains(term) else { return }
+        vocabulary.append(term)
+        defaults.set(vocabulary, forKey: Key.vocabulary)
+    }
+
+    public func removeTerm(_ term: String) {
+        vocabulary.removeAll { $0 == term }
+        defaults.set(vocabulary, forKey: Key.vocabulary)
+    }
 
     /// Throws `SettingsError.emptyReplacement` if `heard` is blank. `wanted` may be empty.
     /// Updates the entry with the same id, or adds it.
-    public func saveReplacement(_ replacement: Replacement) throws { replacements.append(replacement) }
-    public func removeReplacement(id: Replacement.ID) { replacements.removeAll { $0.id == id } }
+    public func saveReplacement(_ replacement: Replacement) throws {
+        var replacement = replacement
+        replacement.heard = replacement.heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !replacement.heard.isEmpty else { throw SettingsError.emptyReplacement }
+        var updated = replacements
+        if let index = updated.firstIndex(where: { $0.id == replacement.id }) {
+            updated[index] = replacement
+        } else {
+            updated.append(replacement)
+        }
+        try store(updated)
+    }
+
+    public func removeReplacement(id: Replacement.ID) {
+        // Encoding plain strings and UUIDs cannot fail.
+        try? store(replacements.filter { $0.id != id })
+    }
 
     public var transcriptionOptions: TranscriptionOptions {
         TranscriptionOptions(languages: languages, keywords: vocabulary)
+    }
+
+    private func store(_ updated: [Replacement]) throws {
+        defaults.set(try JSONEncoder().encode(updated), forKey: Key.replacements)
+        replacements = updated
+    }
+
+    private static func strings(in defaults: UserDefaults, key: String) -> [String] {
+        (defaults.array(forKey: key) ?? []).compactMap { $0 as? String }
     }
 }
 
@@ -36,5 +89,14 @@ public enum SettingsError: Error, Equatable, Sendable {
 }
 
 extension SettingsError: LocalizedError {
-    public var errorDescription: String? { "That value cannot be used." }
+    public var errorDescription: String? {
+        switch self {
+        case .emptyTerm: "The term is empty. Type a name or word to add."
+        case .termHasForbiddenCharacters:
+            "A term must fit on one line and cannot contain < or >. Remove them and try again."
+        case .invalidLanguage(let code):
+            "“\(code)” is not a known language code. Use two letters, such as en or fr."
+        case .emptyReplacement: "The text to replace is empty. Type what Yapparrot tends to hear."
+        }
+    }
 }
