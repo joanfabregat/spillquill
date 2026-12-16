@@ -1,0 +1,9 @@
+.build/
+build/
+DerivedData/
+xcuserdata/
+.DS_Store
+*.m4a
+*.wav
+.env*
+Signing.local.*
