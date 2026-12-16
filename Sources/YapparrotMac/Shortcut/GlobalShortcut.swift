@@ -1,0 +1,62 @@
+import Foundation
+import Observation
+
+/// The shortcut that starts and stops dictation: remembers it, registers it and changes it safely.
+@MainActor
+@Observable
+final class GlobalShortcut {
+    nonisolated static let defaultsKey = "globalShortcut"
+
+    private(set) var current: Shortcut
+    private(set) var errorMessage: String?
+
+    @ObservationIgnored var action: @MainActor () -> Void = {}
+    @ObservationIgnored private var id: UInt32?
+    private let defaults: UserDefaults
+    private let hotKeys: any HotKeyRegistering
+
+    init(defaults: UserDefaults, hotKeys: any HotKeyRegistering) {
+        self.defaults = defaults
+        self.hotKeys = hotKeys
+        let saved = defaults.data(forKey: Self.defaultsKey)
+            .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
+        current = saved ?? .standard
+    }
+
+    func activate() {
+        guard id == nil else { return }
+        do {
+            id = try register(current)
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Lets the settings field see the current shortcut instead of starting a dictation.
+    func suspend() {
+        if let id { hotKeys.unregister(id) }
+        id = nil
+    }
+
+    /// Keeps the old shortcut working if the new one is refused.
+    func change(to new: Shortcut) {
+        guard new != current || id == nil else { return errorMessage = nil }
+        do {
+            try new.validate(character: KeyboardLayout.character(for: new.keyCode))
+            let newID = try register(new)
+            suspend()
+            id = newID
+            current = new
+            defaults.set(try JSONEncoder().encode(new), forKey: Self.defaultsKey)
+            errorMessage = nil
+        } catch {
+            activate()
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func register(_ shortcut: Shortcut) throws -> UInt32 {
+        try hotKeys.register(shortcut) { [weak self] in self?.action() }
+    }
+}

@@ -1,4 +1,6 @@
 import AppKit
-import YapparrotCore
 
-print("Yapparrot")
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
