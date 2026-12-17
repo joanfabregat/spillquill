@@ -47,6 +47,8 @@ Version 0.1.0 beta 1 cannot update itself. Install the next version by hand.
 - When it opens, SpillQuill tells the developer's own [Umami](https://umami.is) server its version, to count how many people use it. The server sees your IP address, but nothing that you say, write or set. You can turn this off under **Privacy**. Copies you build yourself do not do it.
 - You can sync your vocabulary, replacements and languages between your Macs with iCloud, under **General**. It is off until you turn it on. API keys are never synced.
 
+The full text is in the [privacy policy](docs/PRIVACY.md).
+
 ## Build it yourself
 
 You need Swift 6.2 or later. These commands run the tests and build `build/SpillQuill.app`:
