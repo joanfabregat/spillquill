@@ -101,8 +101,16 @@ public final class AppSettings {
         try? store(updated)
     }
 
+    /// Always spelled right, without being in the user's list.
+    private static let builtInTerm = "SpillQuill"
+
     public var transcriptionOptions: TranscriptionOptions {
-        TranscriptionOptions(languages: languages, keywords: vocabulary, leavesOutFillers: leavesOutFillers)
+        // Last, because some vendors only take the first ones of a long list.
+        let hasBuiltIn = vocabulary.contains { $0.caseInsensitiveCompare(Self.builtInTerm) == .orderedSame }
+        return TranscriptionOptions(
+            languages: languages, keywords: vocabulary + (hasBuiltIn ? [] : [Self.builtInTerm]),
+            leavesOutFillers: leavesOutFillers
+        )
     }
 
     private func store(_ updated: [Replacement]) throws {

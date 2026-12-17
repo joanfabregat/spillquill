@@ -25,7 +25,7 @@ struct AppSettingsTests {
         reloaded.removeReplacement(id: replacement.id)
         try reloaded.setLanguages([])
         let emptied = AppSettings(defaults: storage.defaults)
-        #expect(emptied.transcriptionOptions == TranscriptionOptions())
+        #expect(emptied.transcriptionOptions == TranscriptionOptions(keywords: ["SpillQuill"]))
         #expect(emptied.replacements.isEmpty)
     }
 
@@ -39,7 +39,17 @@ struct AppSettingsTests {
         #expect(settings.replacements.isEmpty)
 
         for key in ["transcriptionLanguages", "vocabulary", "replacements"] { storage.defaults.set(7, forKey: key) }
-        #expect(AppSettings(defaults: storage.defaults).transcriptionOptions == TranscriptionOptions())
+        #expect(AppSettings(defaults: storage.defaults).transcriptionOptions == TranscriptionOptions(keywords: ["SpillQuill"]))
+    }
+
+    @Test func alwaysKnowsItsOwnName() throws {
+        let settings = AppSettings(defaults: storage.defaults)
+        try settings.addTerm("Zoë")
+        #expect(settings.vocabulary == ["Zoë"])
+        #expect(settings.transcriptionOptions.keywords == ["Zoë", "SpillQuill"])
+        // However the user spells it.
+        try settings.addTerm("Spillquill")
+        #expect(settings.transcriptionOptions.keywords == ["Zoë", "Spillquill"])
     }
 
     @Test func tidiesTerms() throws {
