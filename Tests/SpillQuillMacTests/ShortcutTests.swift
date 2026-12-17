@@ -78,6 +78,7 @@ struct ShortcutTests {
         #expect(Array(hotKeys.registered.values) == [other])
     }
 
+    #if FullEdition
     @Test func globeKeyStartsWorkingOnceAccessibilityIsAllowed() {
         hotKeys.isAccessibilityAllowed = false
         let shortcut = GlobalShortcut(defaults: storage.defaults, hotKeys: hotKeys)
@@ -104,6 +105,7 @@ struct ShortcutTests {
         shortcut.activate()
         #expect(Array(hotKeys.registered.values) == [.globe])
     }
+    #endif
 
     @Test func escapeIsOnlyTakenWhileArmed() {
         let escape = EscapeKey(hotKeys: hotKeys)

@@ -1,4 +1,3 @@
-import ApplicationServices
 import Observation
 import ServiceManagement
 
@@ -13,7 +12,7 @@ final class SystemStatus {
 
     func refresh() {
         microphone = SystemMicrophone().status
-        canPaste = AXIsProcessTrusted()
+        canPaste = Edition.isAccessibilityAllowed
         loginItem = SMAppService.mainApp.status
     }
 

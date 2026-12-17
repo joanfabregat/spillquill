@@ -4,6 +4,8 @@ import AppKit
 enum AppIdentity {
     static let identifier = Bundle.main.bundleIdentifier ?? "spillquill-development"
 
+    static let privacyPolicy = URL(string: "https://github.com/joanfabregat/spillquill/blob/main/docs/PRIVACY.md")!
+
     static var dataDirectory: URL {
         URL.applicationSupportDirectory.appending(path: identifier, directoryHint: .isDirectory)
     }

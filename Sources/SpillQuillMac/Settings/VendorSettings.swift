@@ -56,8 +56,8 @@ struct VendorSettings: View {
             if let welcomeShortcut {
                 Section("Welcome to SpillQuill") {
                     Text("Open one of the services below and set it up. Then hold \(welcomeShortcut), speak, and let go: "
-                        + "the text appears at your cursor.")
-                    NoteText("macOS will ask for the microphone, to record you, and for Accessibility, to paste.")
+                        + Edition.result)
+                    NoteText(Edition.permissions)
                 }
             }
             if choice.ready.count > 1 {
@@ -151,6 +151,13 @@ private struct APIKeyDetails: View {
             keyStatus
             NoteText(vendor.note)
         }
+        .confirmationDialog("Send your dictations to \(vendor.name)?", isPresented: $apiKey.asksToSend) {
+            Button("Allow") { Task { await apiKey.testAndSave() } }
+        } message: {
+            Text("When you use this service, SpillQuill sends it the audio of each dictation, your languages and your "
+                + "vocabulary, to turn your speech into text. \(vendor.name) handles them under its own terms. "
+                + "To stop, choose another service or remove the key.")
+        }
         .confirmationDialog("Remove the \(vendor.name) key?", isPresented: $apiKey.asksToRemove) {
             Button("Remove", role: .destructive) { apiKey.remove() }
         } message: {
@@ -183,7 +190,7 @@ private struct APIKeyDetails: View {
     }
 
     private func save() {
-        Task { await apiKey.testAndSave() }
+        Task { await apiKey.submit() }
     }
 }
 

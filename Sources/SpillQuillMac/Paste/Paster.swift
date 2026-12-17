@@ -1,3 +1,4 @@
+#if FullEdition
 import AppKit
 
 /// Puts text at the cursor. It types the text, which leaves the clipboard alone. Text with line breaks is pasted
@@ -80,3 +81,4 @@ final class Paster: TextOutput {
         pendingRestore = (snapshot, changeCount, task)
     }
 }
+#endif

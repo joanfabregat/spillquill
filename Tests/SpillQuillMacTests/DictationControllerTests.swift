@@ -265,6 +265,28 @@ struct DictationControllerTests {
         #expect(switches.alerts == [.accessibilityMissing])
     }
 
+    @Test func copiedTextIsGoodNewsAndNotAProblem() async {
+        output.outcome = .copied
+        await dictate(.success("Hello"))
+        #expect(controller.problem == nil)
+        #expect(controller.notice == "The text is on the clipboard. Press Command-V to paste it.")
+        #expect(StatusIcon(controller) == .notice)
+        #expect(switches.beeps == 0 && switches.alerts.isEmpty)
+        controller.toggle()
+        #expect(controller.notice == nil)
+    }
+
+    @Test func copiedTextStillSaysThatTheRecordingStoppedEarly() async {
+        output.outcome = .copied
+        controller.toggle()
+        recorder.onUnexpectedStop?()
+        #expect(await eventually { processor.isWaiting })
+        processor.finish(.success("Half"))
+        #expect(await eventually { controller.state == .idle })
+        #expect(controller.notice != nil)
+        #expect(controller.problem == .stoppedEarly)
+    }
+
     @Test func quitWhileRecordingKeepsTheAudio() {
         controller.toggle()
         controller.prepareToQuit()

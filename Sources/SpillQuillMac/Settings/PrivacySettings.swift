@@ -21,6 +21,7 @@ struct PrivacySettings: View {
                     Text("Your vocabulary, replacements and languages are also kept in your own iCloud account, to "
                         + "sync them. You can turn that off under General.")
                 }
+                Link("Privacy policy", destination: AppIdentity.privacyPolicy)
             }
             Section("History") {
                 Text("The latest \(HistoryStore.limit) transcripts are kept on this Mac. Audio is deleted once it is "

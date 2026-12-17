@@ -1,3 +1,4 @@
+#if FullEdition
 import Foundation
 import Sparkle
 
@@ -91,3 +92,4 @@ final class SparkleUpdater: NSObject, UpdateInstalling, SPUUpdaterDelegate {
         }
     }
 }
+#endif

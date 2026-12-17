@@ -46,6 +46,8 @@ Version 0.1.0 beta 1 cannot update itself. Install the next version by hand.
 - The check for updates reads a file on GitHub, which sees your IP address and your version of SpillQuill, and nothing else about you.
 - You can sync your vocabulary, replacements and languages between your Macs with iCloud, under **General**. It is off until you turn it on. API keys are never synced.
 
+The full text is in the [privacy policy](docs/PRIVACY.md).
+
 ## Build it yourself
 
 You need Swift 6.2 or later. These commands run the tests and build `build/SpillQuill.app`:
@@ -56,6 +58,8 @@ scripts/bundle.sh
 ```
 
 An app you build yourself does not look for updates.
+
+There is also an edition for the Mac App Store. It is sandboxed and does not use the Accessibility permission, so it puts the text on the clipboard instead of typing it, and has no Globe key. [More about it](docs/APP_STORE.md).
 
 ## Credits
 

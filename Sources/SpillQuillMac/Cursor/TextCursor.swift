@@ -1,3 +1,4 @@
+#if FullEdition
 import ApplicationServices
 
 /// Finds where typed text would appear, in whichever app is in front.
@@ -105,3 +106,4 @@ enum TextCursor {
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
 }
+#endif

@@ -13,11 +13,13 @@ struct GeneralSettings: View {
     var body: some View {
         Form {
             Section("Dictation key") {
-                Picker("Key", selection: usesGlobeKey) {
-                    Text("Globe key \(Image(systemName: "globe"))").tag(true)
-                    Text("Keyboard shortcut").tag(false)
+                if Edition.usesAccessibility {
+                    Picker("Key", selection: usesGlobeKey) {
+                        Text("Globe key \(Image(systemName: "globe"))").tag(true)
+                        Text("Keyboard shortcut").tag(false)
+                    }
+                    .pickerStyle(.radioGroup)
                 }
-                .pickerStyle(.radioGroup)
                 if usesGlobeKey.wrappedValue { globeKeyNotes } else { customShortcut }
                 ErrorText(message: shortcut.errorMessage)
                 if shortcut.waiting != nil {
@@ -49,13 +51,16 @@ struct GeneralSettings: View {
                         fix(.microphonePermission)
                     }
                 }
-                permission(
-                    "Accessibility",
-                    note: "To type the text for you, and to show that you are recording next to your cursor. "
-                        + "Without it, the text is put on the clipboard. "
-                        + "Text with line breaks is pasted, so macOS may ask about the clipboard, to put its contents back.",
-                    isAllowed: system.canPaste
-                ) { fix(.accessibilityPermission) }
+                if Edition.usesAccessibility {
+                    permission(
+                        "Accessibility",
+                        note: "To type the text for you, and to show that you are recording next to your cursor. "
+                            + "Without it, the text is put on the clipboard. "
+                            + "Text with line breaks is pasted, so macOS may ask about the clipboard, to put its "
+                            + "contents back.",
+                        isAllowed: system.canPaste
+                    ) { fix(.accessibilityPermission) }
+                }
             }
         }
         .formStyle(.grouped)

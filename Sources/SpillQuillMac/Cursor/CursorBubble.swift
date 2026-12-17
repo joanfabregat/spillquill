@@ -35,7 +35,7 @@ final class CursorBubble {
             while !Task.isCancelled {
                 let frontApp = NSWorkspace.shared.frontmostApplication?.processIdentifier
                 // Not on the main thread: the other app may take its time to answer.
-                let cursor = await Task.detached { TextCursor.locate(frontApp: frontApp) }.value
+                let cursor = await Task.detached { Edition.locateCursor(frontApp: frontApp) }.value
                 guard !Task.isCancelled, let self else { return }
                 move(to: cursor)
                 try? await Task.sleep(for: .milliseconds(250))

@@ -2,6 +2,7 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
+#if FullEdition
 /// Watches the Globe (fn) key, which the ordinary shortcut system cannot register.
 ///
 /// This needs the Accessibility permission. It only looks at whether the Globe key is down and whether some
@@ -105,6 +106,7 @@ final class GlobeKey: @unchecked Sendable {
         DispatchQueue.main.async { MainActor.assumeIsolated(handler) }
     }
 }
+#endif
 
 /// What macOS itself does with the Globe key.
 enum GlobeKeySetting {

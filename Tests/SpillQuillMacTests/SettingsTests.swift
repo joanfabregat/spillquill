@@ -42,6 +42,28 @@ struct SettingsTests {
         #expect(!model.hasSavedKey)
     }
 
+    @Test func asksBeforeSendingAnythingToANewService() async {
+        var tests = 0
+        let model = APIKeyModel(store: store, test: { _, _ in await MainActor.run { tests += 1 } })
+        await model.submit()
+        #expect(!model.asksToSend)
+        model.draft = "key"
+        await model.submit()
+        #expect(model.asksToSend)
+        #expect(tests == 0 && store.key == nil)
+
+        // What the Allow button does.
+        model.asksToSend = false
+        await model.testAndSave()
+        #expect(store.key == "key")
+
+        // The user already agreed, so a new key needs no second question.
+        model.draft = "new-key"
+        await model.submit()
+        #expect(!model.asksToSend)
+        #expect(store.key == "new-key")
+    }
+
     @Test func microsoftNeedsARegion() async {
         var saved = ""
         let model = APIKeyModel(vendor: .microsoft, store: store, test: { _, _ in }, onSave: { saved = $0 })

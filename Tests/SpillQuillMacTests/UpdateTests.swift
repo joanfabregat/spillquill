@@ -95,7 +95,7 @@ struct UpdateTests {
     }
 
     @Test func localBuildsHaveNoUpdater() {
-        #expect(SparkleUpdater.makeUpdates(gate: RelaunchGate(isDictating: { false })) == nil)
+        #expect(Edition.makeUpdates(gate: RelaunchGate(isDictating: { false })) == nil)
     }
 }
 

@@ -39,6 +39,8 @@ protocol RecordingProcessing {
 
 enum PasteOutcome {
     case pasted
+    /// The text was left on the clipboard because this edition never pastes.
+    case copied
     /// The text was left on the clipboard because macOS does not let the app paste.
     case needsAccessibility
     /// The text was left on the clipboard because the paste could not be sent.
@@ -49,6 +51,12 @@ enum PasteOutcome {
 protocol TextOutput: AnyObject {
     func paste(_ text: String) async -> PasteOutcome
     func copy(_ text: String)
+    /// For quitting, when there is no time left to wait.
+    func restoreNow()
+}
+
+extension TextOutput {
+    func restoreNow() {}
 }
 
 /// The Escape key, taken over only while recording.

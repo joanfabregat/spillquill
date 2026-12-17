@@ -200,6 +200,7 @@ final class FakeScheduler: Scheduling {
     }
 }
 
+#if FullEdition
 @MainActor
 final class FakeKeyboard: PasteKeyboard {
     var isAllowed = true
@@ -219,6 +220,7 @@ final class FakeKeyboard: PasteKeyboard {
         return canSend
     }
 }
+#endif
 
 @MainActor
 final class FakeUpdateInstaller: UpdateInstalling {

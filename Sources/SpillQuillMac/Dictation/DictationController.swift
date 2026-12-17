@@ -229,6 +229,9 @@ final class DictationController {
         transcribe(recording, forgetsSilence: length < Self.minimumSilence && !stoppedEarly) { [services] text in
             switch await services.output.paste(text) {
             case .pasted: if stoppedEarly { self.report(.stoppedEarly) }
+            case .copied:
+                self.notice = "The text is on the clipboard. Press Command-V to paste it."
+                if stoppedEarly { self.report(.stoppedEarly) }
             case .needsAccessibility: self.report(.accessibilityMissing)
             case .failed: self.report(.pasteFailed)
             }

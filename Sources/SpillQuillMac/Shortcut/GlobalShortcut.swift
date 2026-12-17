@@ -23,7 +23,9 @@ final class GlobalShortcut {
         self.hotKeys = hotKeys
         let saved = defaults.data(forKey: Self.defaultsKey)
             .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
-        current = saved ?? .standard
+        // The other edition may have saved the Globe key, which needs Accessibility.
+        let isUsable = saved != .globe || Edition.usesAccessibility
+        current = isUsable ? saved ?? .standard : .standard
     }
 
     /// Also called when a permission may have changed.

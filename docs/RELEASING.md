@@ -8,7 +8,7 @@ Create an environment named `release` in the repository's settings. Under "Deplo
 
 | Secret | What it is |
 |---|---|
-| `DEVELOPER_ID_CERTIFICATE` | The "Developer ID Application" certificate with its private key, exported from Keychain Access as `.p12`, in Base64 |
+| `DEVELOPER_ID_CERTIFICATE` | The "Developer ID Application" certificate with its private key, exported from Keychain Access as `.p12`, in Base64. For the [App Store](APP_STORE.md), the same file also holds the two store certificates |
 | `DEVELOPER_ID_CERTIFICATE_PASSWORD` | The password chosen for that export |
 | `NOTARY_KEY` | The text of an App Store Connect API key (`.p8`) with the Developer role |
 | `NOTARY_KEY_ID` | The ID of that key |
@@ -93,3 +93,7 @@ scripts/package.sh 0.1.0-beta.1
 ```
 
 Without a certificate this only checks that the image can be built. Without `SPARKLE_PUBLIC_KEY` and `SPILLQUILL_PROFILE`, which is the normal case on your own Mac, the app shows nothing about updates or iCloud.
+
+## The Mac App Store edition
+
+See [APP_STORE.md](APP_STORE.md).
