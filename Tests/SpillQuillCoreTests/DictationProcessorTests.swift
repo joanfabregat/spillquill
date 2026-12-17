@@ -9,6 +9,7 @@ struct DictationProcessorTests {
     private let settings: AppSettings
     private let history: HistoryStore
     private let recordings: RecordingStore
+    private let usage: UsageStore
     private let recording: Recording
 
     init() throws {
@@ -17,6 +18,7 @@ struct DictationProcessorTests {
         settings = AppSettings(defaults: storage.defaults)
         history = HistoryStore(directory: temporary.url.appending(path: "history"))
         recordings = RecordingStore(directory: temporary.url.appending(path: "recordings"))
+        usage = UsageStore(directory: temporary.url.appending(path: "statistics"))
         recording = try recordings.makeRecording()
         try Data("audio".utf8).write(to: recording.url)
     }
@@ -28,7 +30,7 @@ struct DictationProcessorTests {
     ) -> DictationProcessor {
         DictationProcessor(
             transcriber: FakeTranscriber(result: result), settings: settings, history: history ?? self.history,
-            recordings: recordings
+            recordings: recordings, usage: usage, vendor: { .microsoft }
         )
     }
 
@@ -52,11 +54,14 @@ struct DictationProcessorTests {
         #expect(recordings.pending == [recording])
         #expect(audioExists)
         #expect(history.transcripts.isEmpty)
+        #expect(usage.entries.isEmpty)
 
         _ = try await processor { "Hello" }.process(recording)
         #expect(recordings.pending.isEmpty)
         #expect(!audioExists)
         #expect(history.transcripts.count == 1)
+        #expect(usage.entries.map(\.words) == [1])
+        #expect(usage.entries.map(\.vendor) == [.microsoft])
     }
 
     @Test(.timeLimit(.minutes(1))) func keepsTheAudioWhenCancelled() async throws {

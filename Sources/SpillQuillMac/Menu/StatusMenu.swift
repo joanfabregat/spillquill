@@ -21,12 +21,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let shortcut: GlobalShortcut
     private let microphone: MicrophoneChoice
     private let vendors: VendorChoice
+    private let updates: Updates?
     private let actions: Actions
     private var isOpen = false
 
     init(
         controller: DictationController, history: HistoryStore, recordings: any RecordingLibrary,
-        shortcut: GlobalShortcut, microphone: MicrophoneChoice, vendors: VendorChoice, actions: Actions
+        shortcut: GlobalShortcut, microphone: MicrophoneChoice, vendors: VendorChoice, updates: Updates?,
+        actions: Actions
     ) {
         self.controller = controller
         self.history = history
@@ -34,6 +36,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         self.shortcut = shortcut
         self.microphone = microphone
         self.vendors = vendors
+        self.updates = updates
         self.actions = actions
         super.init()
         menu.autoenablesItems = false
@@ -62,6 +65,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         addMicrophones()
         addVendors()
         menu.addItem(.separator())
+        addUpdate()
         add("Open SpillQuill…", key: "o", modifiers: .command) { [actions] in actions.openWindow() }
         add("Quit SpillQuill", key: "q", modifiers: .command) { [actions] in actions.quit() }
     }
@@ -165,6 +169,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         add("Discard…", to: choices, isEnabled: isIdle) { [actions] in actions.discard(recording) }
         item.submenu = choices
         menu.addItem(item)
+    }
+
+    private func addUpdate() {
+        guard let updates, let version = updates.available else { return }
+        add("Update to \(version)…", isEnabled: updates.status != .checking) { updates.install() }
     }
 
     // MARK: - Items

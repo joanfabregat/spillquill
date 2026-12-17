@@ -9,6 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var mainWindow: MainWindow?
     private var shortcut: GlobalShortcut?
+    private var sync: SettingsSync?
+    private var updates: Updates?
+    private var relaunchGate: RelaunchGate?
     private var sleepObserver: (any NSObjectProtocol)?
     private var permissionObserver: (any NSObjectProtocol)?
     private var activity: (any NSObjectProtocol)?
@@ -36,6 +39,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let mayQuit = relaunchGate?.allowsQuitting { NSApp.terminate(nil) } ?? true
+        return mayQuit ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         controller?.prepareToQuit()
         paster?.restoreNow()
@@ -59,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func build() {
         let directory = AppIdentity.dataDirectory
         let settings = AppSettings()
+        let sync = ICloudStore().map { SettingsSync(settings: settings, cloud: $0) }
         let keyStores = Dictionary(uniqueKeysWithValues: Vendor.online.map {
             ($0, KeychainAPIKeyStore(service: AppIdentity.identifier, vendor: $0))
         })
@@ -70,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let recordings = RecordingStore(
             directory: directory.appending(path: "Recordings", directoryHint: .isDirectory)
         )
+        let usage = UsageStore(directory: directory.appending(path: "Statistics", directoryHint: .isDirectory))
         let hotKeys = SystemHotKeys()
         let shortcut = GlobalShortcut(defaults: .standard, hotKeys: hotKeys)
         let microphone = MicrophoneChoice(defaults: .standard, microphones: SystemMicrophones())
@@ -81,7 +91,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             recordings: recordings,
             processor: DictationProcessor(
                 transcriber: ChosenVendorTranscriber(choice: vendors, transcribers: transcribers),
-                settings: settings, history: history, recordings: recordings
+                settings: settings, history: history, recordings: recordings, usage: usage,
+                vendor: { vendors.current }
             ),
             output: paster,
             cancelKey: EscapeKey(hotKeys: hotKeys),
@@ -115,20 +126,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             )
         }
+        let relaunchGate = RelaunchGate(isDictating: { [weak controller] in (controller?.state ?? .idle) != .idle })
+        let updates = SparkleUpdater.makeUpdates(gate: relaunchGate)
+        let launches = LaunchCounter()
         let mainWindow = MainWindow(
-            settings: settings, history: history,
+            settings: settings, history: history, usage: usage,
             transcripts: TranscriptsModel(
                 history: history, recordings: recordings,
                 copy: { paster.copy($0) },
                 retry: { [weak controller] in controller?.retry($0) },
                 discard: { [weak self] in self?.confirmDiscard($0) }
             ),
-            shortcut: shortcut, vendors: VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet), selectVendor: select,
+            shortcut: shortcut,
+            vendors: VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet),
+            sync: sync, updates: updates, launches: launches, selectVendor: select,
             fix: { [weak self] in self?.fix($0) }
         )
         let statusMenu = StatusMenu(
             controller: controller, history: history, recordings: recordings, shortcut: shortcut,
-            microphone: microphone, vendors: vendors,
+            microphone: microphone, vendors: vendors, updates: updates,
             actions: .init(
                 copy: { paster.copy($0) },
                 selectVendor: select,
@@ -143,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onChange = { [weak self] in
             self?.statusItem?.update()
             self?.updateActivity()
+            self?.relaunchGate?.dictationChanged()
         }
         controller.onActionableProblem = { [weak self] in self?.explain($0) }
         let gesture = PressGesture(actions: .init(
@@ -173,12 +190,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.paster = paster
         self.statusItem = statusItem
         self.mainWindow = mainWindow
+        self.sync = sync
+        self.updates = updates
+        self.relaunchGate = relaunchGate
 
         controller.discardExpiredRecordings()
         cleanup = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak controller] _ in
             MainActor.assumeIsolated { controller?.discardExpiredRecordings() }
         }
 
+        sync?.start()
+        updates?.start()
+        launches.count()
         shortcut.activate()
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
         if vendors.ready.isEmpty { mainWindow.showWelcome() }

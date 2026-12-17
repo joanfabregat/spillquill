@@ -34,6 +34,19 @@ public enum Vendor: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
+extension Vendor {
+    /// The public price in US dollars, checked in December 2026. Google bills by token, so its price is Google's own
+    /// estimate per minute.
+    public var dollarsPerMinute: Double {
+        switch self {
+        case .openAI: 0.0045
+        case .microsoft: 0.10 / 60
+        case .google: 0.0032
+        case .parakeet: 0
+        }
+    }
+}
+
 /// Which vendors are set up, and which one is used.
 @MainActor
 @Observable

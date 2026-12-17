@@ -24,7 +24,7 @@ struct MultipartForm {
         // Vendors use the extension to tell formats apart. The rest of the name is nobody's business.
         let (name, type) = switch audio.pathExtension.lowercased() {
         case "wav": ("wav", "audio/wav")
-        case "flac": ("flac", "audio/flac")
+        case "ogg": ("ogg", "audio/ogg")
         default: ("m4a", "audio/mp4")
         }
         try output.write(contentsOf: Data("""

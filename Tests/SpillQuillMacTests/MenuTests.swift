@@ -23,7 +23,7 @@ struct MenuTests {
         var texts: [String] = []
     }
 
-    private func makeMenu(copied: Copied = Copied()) -> (StatusMenu, DictationController) {
+    private func makeMenu(copied: Copied = Copied(), updates: Updates? = nil) -> (StatusMenu, DictationController) {
         let controller = DictationController(services: .init(
             canTranscribe: { true }, microphone: FakeMicrophone(), recorder: FakeRecorder(), recordings: recordings,
             processor: FakeProcessor(recordings: recordings, log: log), output: FakeOutput(log: log),
@@ -33,7 +33,7 @@ struct MenuTests {
             controller: controller, history: history, recordings: recordings,
             shortcut: GlobalShortcut(defaults: storage.defaults, hotKeys: FakeHotKeys()),
             microphone: MicrophoneChoice(defaults: storage.defaults, microphones: microphones),
-            vendors: vendors,
+            vendors: vendors, updates: updates,
             actions: .init(
                 copy: { copied.texts.append($0) }, selectVendor: { [vendors] in vendors.select($0) }, discard: { _ in }, fix: { _ in }, openWindow: {}, quit: {}
             )
@@ -58,6 +58,23 @@ struct MenuTests {
         #expect(vendors.current == .parakeet)
         #expect(try item("OpenAI").state == .off)
         #expect(try item("Parakeet").state == .on)
+    }
+
+    @Test func offersAnUpdateOnceThereIsOne() throws {
+        let installer = FakeUpdateInstaller()
+        let updates = Updates(version: "0.1.0", installer: installer, defaults: storage.defaults)
+        let (menu, _) = makeMenu(updates: updates)
+        func item() -> NSMenuItem? {
+            menu.rebuild()
+            return menu.menu.items.first { $0.title.hasPrefix("Update") }
+        }
+        #expect(item() == nil)
+        updates.checkNow()
+        installer.finish(.available("0.2.0"))
+        let update = try #require(item())
+        #expect(update.title == "Update to 0.2.0…")
+        _ = (update.target as? NSObject)?.perform(update.action)
+        #expect(installer.installs == 1)
     }
 
     @Test func shortTitlesStayAsTheyAre() {
