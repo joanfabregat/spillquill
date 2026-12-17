@@ -3,17 +3,18 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleDisplayName</key><string>Yapparrot</string>
-    <key>CFBundleExecutable</key><string>Yapparrot</string>
-    <key>CFBundleIdentifier</key><string>io.github.joanfabregat.yapparrot</string>
+    <key>CFBundleDisplayName</key><string>SpillQuill</string>
+    <key>CFBundleExecutable</key><string>SpillQuill</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleIdentifier</key><string>com.joanfabregat.spillquill</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleName</key><string>Yapparrot</string>
+    <key>CFBundleName</key><string>SpillQuill</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>LSUIElement</key><true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Yapparrot records your voice only while you dictate, and sends it to OpenAI to turn it into text.</string>
+    <string>SpillQuill records your voice only while you dictate, to turn it into text with the service you chose, or on this Mac with Parakeet.</string>
 </dict>
 </plist>

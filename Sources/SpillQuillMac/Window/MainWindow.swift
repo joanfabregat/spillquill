@@ -1,0 +1,107 @@
+import AppKit
+import Observation
+import SwiftUI
+import SpillQuillCore
+
+enum Page: CaseIterable, Identifiable {
+    case transcripts, general, vendors, languages, vocabulary, replacements, privacy
+
+    static let settings = allCases.filter { $0 != .transcripts }
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .transcripts: "Transcripts"
+        case .general: "General"
+        case .vendors: "Transcription"
+        case .languages: "Languages"
+        case .vocabulary: "Vocabulary"
+        case .replacements: "Replacements"
+        case .privacy: "Privacy"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .transcripts: "text.bubble"
+        case .general: "gearshape"
+        case .vendors: "waveform"
+        case .languages: "globe"
+        case .vocabulary: "text.book.closed"
+        case .replacements: "arrow.left.arrow.right"
+        case .privacy: "hand.raised"
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class Navigation {
+    var page: Page? = .transcripts
+    var showsWelcome = false
+}
+
+/// Recent transcripts and all settings.
+@MainActor
+final class MainWindow: NSObject, NSWindowDelegate {
+    private let window: NSWindow
+    private let navigation = Navigation()
+    private let system = SystemStatus()
+    private let shortcutRecorder: ShortcutRecorder
+
+    init(
+        settings: AppSettings, history: HistoryStore, transcripts: TranscriptsModel, shortcut: GlobalShortcut,
+        vendors: VendorSetup,
+        selectVendor: @escaping @MainActor (Vendor) -> Void, fix: @escaping @MainActor (Problem.Remedy) -> Void
+    ) {
+        shortcutRecorder = ShortcutRecorder(shortcut: shortcut)
+        let view = MainView(
+            navigation: navigation, transcripts: transcripts, system: system, recorder: shortcutRecorder,
+            languages: LanguagesForm(settings: settings), vocabulary: VocabularyForm(settings: settings),
+            replacements: ReplacementsForm(settings: settings), history: HistoryForm(history: history),
+            shortcut: shortcut, vendors: vendors, selectVendor: selectVendor, fix: fix
+        )
+        let hosting = NSHostingController(rootView: view)
+        hosting.sceneBridgingOptions = [.title, .toolbars]
+        hosting.sizingOptions = .minSize
+        window = NSWindow(contentViewController: hosting)
+        super.init()
+        window.title = Page.transcripts.title
+        // The sidebar reaches the top of the window, as it does in Apple's own apps.
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.toolbarStyle = .unified
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.setContentSize(NSSize(width: 820, height: 600))
+        window.center()
+        window.setFrameAutosaveName("Main")
+    }
+
+    func show(_ page: Page? = nil) {
+        if let page { navigation.page = page }
+        system.refresh()
+        // Shows the app in the Dock and in Command-Tab for as long as it has a window.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func showWelcome() {
+        navigation.showsWelcome = true
+        show(.vendors)
+    }
+
+    func refresh() {
+        system.refresh()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        shortcutRecorder.stop()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        navigation.showsWelcome = false
+        Alerts.returnToPreviousApp(closing: window)
+        NSApp.setActivationPolicy(.accessory)
+    }
+}

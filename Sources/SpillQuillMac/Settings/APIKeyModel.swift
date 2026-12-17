@@ -1,0 +1,108 @@
+import Foundation
+import Observation
+import SpillQuillCore
+
+@MainActor
+@Observable
+final class APIKeyModel: Identifiable {
+    enum Status: Equatable {
+        case idle, testing, saved, removed
+        case failed(String)
+    }
+
+    enum RegionChoice: Hashable {
+        case none, custom
+        case region(MicrosoftRegion.ID)
+    }
+
+    let vendor: Vendor
+    var draft = ""
+    /// Only used by Microsoft, whose customers each have their own address.
+    var region: RegionChoice
+    /// Only used with `RegionChoice.custom`.
+    var customEndpoint = ""
+    var asksToRemove = false
+    private(set) var hasSavedKey = false
+    /// The Keychain could not be used, so nobody knows whether there is a key.
+    private(set) var isUnreadable = false
+    private(set) var status = Status.idle
+
+    private let store: any APIKeyStoring
+    private let test: @Sendable (_ key: String, _ endpoint: String) async throws -> Void
+    private let onSave: @MainActor (_ endpoint: String) -> Void
+    private let onRemove: @MainActor () -> Void
+
+    init(
+        vendor: Vendor = .openAI, store: any APIKeyStoring, endpoint: String = "",
+        test: @escaping @Sendable (_ key: String, _ endpoint: String) async throws -> Void,
+        onSave: @escaping @MainActor (_ endpoint: String) -> Void = { _ in },
+        onRemove: @escaping @MainActor () -> Void = {}
+    ) {
+        self.vendor = vendor
+        if endpoint.isEmpty {
+            region = .none
+        } else if MicrosoftRegion.all.contains(where: { $0.id == endpoint }) {
+            region = .region(endpoint)
+        } else {
+            region = .custom
+            customEndpoint = endpoint
+        }
+        self.store = store
+        self.test = test
+        self.onSave = onSave
+        self.onRemove = onRemove
+        do {
+            hasSavedKey = try store.hasKey()
+        } catch {
+            isUnreadable = true
+            status = .failed(error.localizedDescription)
+        }
+    }
+
+    nonisolated var id: Vendor { vendor }
+    var needsEndpoint: Bool { vendor == .microsoft }
+
+    var canSave: Bool {
+        !trimmedDraft.isEmpty && status != .testing && (!needsEndpoint || !trimmedEndpoint.isEmpty)
+    }
+
+    func testAndSave() async {
+        guard canSave else { return }
+        let key = trimmedDraft
+        let endpoint = trimmedEndpoint
+        status = .testing
+        do {
+            try await test(key, endpoint)
+            try store.save(key)
+            draft = ""
+            hasSavedKey = true
+            isUnreadable = false
+            status = .saved
+            onSave(endpoint)
+        } catch let reason as TranscriptionError {
+            status = .failed(VendorError(vendor: vendor, reason: reason).localizedDescription)
+        } catch {
+            status = .failed(error.localizedDescription)
+        }
+    }
+
+    func remove() {
+        do {
+            try store.delete()
+            hasSavedKey = false
+            status = .removed
+            onRemove()
+        } catch {
+            status = .failed(error.localizedDescription)
+        }
+    }
+
+    private var trimmedEndpoint: String {
+        switch region {
+        case .none: ""
+        case .region(let id): id
+        case .custom: customEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+    private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+}

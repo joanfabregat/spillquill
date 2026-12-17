@@ -1,0 +1,121 @@
+import Foundation
+import Observation
+
+/// Settings shared by every platform. The API key is deliberately not here.
+@MainActor
+@Observable
+public final class AppSettings {
+    public private(set) var languages: [String] = []
+    public private(set) var vocabulary: [String] = []
+    public private(set) var replacements: [Replacement] = []
+    /// The address or region of the user's Azure resource. Not a secret.
+    public private(set) var microsoftEndpoint = ""
+
+    /// Whether the local model's "uh" and "um" are removed.
+    public private(set) var leavesOutFillers = true
+
+    private let defaults: UserDefaults
+
+    private enum Key {
+        static let languages = "transcriptionLanguages"
+        static let vocabulary = "vocabulary"
+        static let replacements = "replacements"
+        static let microsoftEndpoint = "microsoftEndpoint"
+        static let leavesOutFillers = "leavesOutFillers"
+    }
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        languages = Self.strings(in: defaults, key: Key.languages)
+            .compactMap { try? Validation.language($0) }.withoutDuplicates()
+        vocabulary = Self.strings(in: defaults, key: Key.vocabulary)
+            .compactMap { try? Validation.term($0) }.withoutDuplicates()
+        microsoftEndpoint = defaults.string(forKey: Key.microsoftEndpoint) ?? ""
+        leavesOutFillers = defaults.object(forKey: Key.leavesOutFillers) as? Bool ?? true
+        if let data = defaults.object(forKey: Key.replacements) as? Data {
+            replacements = (try? JSONDecoder().decode([Replacement].self, from: data)) ?? []
+        }
+    }
+
+    /// Throws `SettingsError.invalidLanguage` and changes nothing if a code is not valid.
+    public func setLanguages(_ codes: [String]) throws {
+        languages = try codes.map(Validation.language).withoutDuplicates()
+        defaults.set(languages, forKey: Key.languages)
+    }
+
+    /// Trims the term and ignores duplicates. Throws `SettingsError` if OpenAI would reject it.
+    public func addTerm(_ term: String) throws {
+        let term = try Validation.term(term)
+        guard !vocabulary.contains(term) else { return }
+        vocabulary.append(term)
+        defaults.set(vocabulary, forKey: Key.vocabulary)
+    }
+
+    public func setMicrosoftEndpoint(_ endpoint: String) {
+        microsoftEndpoint = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        defaults.set(microsoftEndpoint, forKey: Key.microsoftEndpoint)
+    }
+
+    public func setLeavesOutFillers(_ value: Bool) {
+        leavesOutFillers = value
+        defaults.set(value, forKey: Key.leavesOutFillers)
+    }
+
+    public func removeTerm(_ term: String) {
+        vocabulary.removeAll { $0 == term }
+        defaults.set(vocabulary, forKey: Key.vocabulary)
+    }
+
+    /// Throws `SettingsError.emptyReplacement` if `heard` is blank. `wanted` may be empty.
+    /// Updates the entry with the same id, or adds it.
+    public func saveReplacement(_ replacement: Replacement) throws {
+        var replacement = replacement
+        replacement.heard = replacement.heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !replacement.heard.isEmpty else { throw SettingsError.emptyReplacement }
+        var updated = replacements
+        if let index = updated.firstIndex(where: { $0.id == replacement.id }) {
+            updated[index] = replacement
+        } else {
+            updated.append(replacement)
+        }
+        try store(updated)
+    }
+
+    public func removeReplacement(id: Replacement.ID) {
+        // Encoding plain strings and UUIDs cannot fail.
+        try? store(replacements.filter { $0.id != id })
+    }
+
+    public var transcriptionOptions: TranscriptionOptions {
+        TranscriptionOptions(languages: languages, keywords: vocabulary, leavesOutFillers: leavesOutFillers)
+    }
+
+    private func store(_ updated: [Replacement]) throws {
+        defaults.set(try JSONEncoder().encode(updated), forKey: Key.replacements)
+        replacements = updated
+    }
+
+    private static func strings(in defaults: UserDefaults, key: String) -> [String] {
+        (defaults.array(forKey: key) ?? []).compactMap { $0 as? String }
+    }
+}
+
+public enum SettingsError: Error, Equatable, Sendable {
+    case emptyTerm
+    case termHasForbiddenCharacters
+    case invalidLanguage(String)
+    case emptyReplacement
+}
+
+extension SettingsError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .emptyTerm: "The term is empty. Type a name or word to add."
+        case .termHasForbiddenCharacters:
+            "A term must fit on one line and cannot contain < or >. Remove them and try again."
+        case .invalidLanguage(let code):
+            "“\(code)” is not a known language code. Use two letters, such as en or fr."
+        case .emptyReplacement: "The text to replace is empty. Type what SpillQuill tends to hear."
+        }
+    }
+}

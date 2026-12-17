@@ -1,0 +1,120 @@
+import Foundation
+import Observation
+
+/// Who turns speech into text.
+public enum Vendor: String, CaseIterable, Codable, Identifiable, Sendable {
+    case openAI = "openai"
+    case microsoft
+    case google
+    /// Runs on this device. Needs a download instead of a key.
+    case parakeet
+
+    public var id: Self { self }
+
+    /// The ones that receive recordings over the internet, with the user's own key.
+    public static let online: [Vendor] = [.openAI, .microsoft, .google]
+
+    /// The company, or the model when there is no company involved.
+    public var name: String {
+        switch self {
+        case .openAI: "OpenAI"
+        case .microsoft: "Microsoft"
+        case .google: "Google"
+        case .parakeet: "Parakeet"
+        }
+    }
+
+    public var modelName: String {
+        switch self {
+        case .openAI: "GPT Transcribe"
+        case .microsoft: "MAI-Transcribe"
+        case .google: "Gemini"
+        case .parakeet: "On this Mac"
+        }
+    }
+}
+
+/// Which vendors are set up, and which one is used.
+@MainActor
+@Observable
+public final class VendorChoice {
+    static let defaultsKey = "vendor"
+
+    public private(set) var ready: Set<Vendor>
+    private var selected: Vendor?
+    @ObservationIgnored private let defaults: UserDefaults
+
+    /// The first vendor that is ready is used until the user chooses.
+    public init(ready: Set<Vendor>, defaults: UserDefaults = .standard) {
+        self.ready = ready
+        self.defaults = defaults
+        selected = defaults.string(forKey: Self.defaultsKey).flatMap(Vendor.init)
+        if selected == nil { select(inOrder.first) }
+    }
+
+    /// Nil while the chosen vendor is not set up. Another one never takes over by itself: that could send a
+    /// recording to a company that the user did not choose.
+    public var current: Vendor? { selected.flatMap { ready.contains($0) ? $0 : nil } }
+
+    /// The vendors to choose from.
+    public var inOrder: [Vendor] { Vendor.allCases.filter(ready.contains) }
+
+    public func select(_ vendor: Vendor?) {
+        selected = vendor
+        defaults.set(vendor?.rawValue, forKey: Self.defaultsKey)
+    }
+
+    /// The user finished setting this one up.
+    public func add(_ vendor: Vendor) {
+        ready.insert(vendor)
+        if current == nil { select(vendor) }
+    }
+
+    /// The user removed this one, after being told which vendor is used next.
+    public func remove(_ vendor: Vendor) {
+        let next = next(without: vendor)
+        ready.remove(vendor)
+        if selected == vendor { select(next) }
+    }
+
+    /// Which vendor is used once this one is removed.
+    public func next(without vendor: Vendor) -> Vendor? {
+        selected == vendor ? inOrder.first { $0 != vendor } : current
+    }
+}
+
+/// Hands each recording to the vendor that is chosen at that moment.
+@MainActor
+public final class ChosenVendorTranscriber: Transcribing {
+    private let choice: VendorChoice
+    private let transcribers: [Vendor: any Transcribing]
+
+    public init(choice: VendorChoice, transcribers: [Vendor: any Transcribing]) {
+        self.choice = choice
+        self.transcribers = transcribers
+    }
+
+    public func transcribe(fileAt url: URL, options: TranscriptionOptions) async throws -> String {
+        guard let vendor = choice.current, let transcriber = transcribers[vendor] else {
+            throw TranscriptionError.missingAPIKey
+        }
+        do {
+            return try await transcriber.transcribe(fileAt: url, options: options)
+        } catch let reason as TranscriptionError {
+            throw VendorError(vendor: vendor, reason: reason)
+        }
+    }
+}
+
+/// A transcription error that says whose it is.
+public struct VendorError: LocalizedError, Equatable, Sendable {
+    public let vendor: Vendor
+    public let reason: TranscriptionError
+
+    public init(vendor: Vendor, reason: TranscriptionError) {
+        self.vendor = vendor
+        self.reason = reason
+    }
+
+    public var errorDescription: String? { reason.message(from: vendor.name) }
+}
