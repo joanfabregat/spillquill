@@ -1,6 +1,8 @@
-# Yapparrot: handover brief
+# SpillQuill: handover brief
 
-This brief is for the agent or developer who builds Yapparrot. It records what was decided, what is only suggested, and what still needs an answer. No code exists yet.
+This brief is for the agent or developer who builds SpillQuill. It records what was decided before the first version, what was only suggested, and what still needed an answer.
+
+The Mac app now exists and has moved on from this brief in places: it also transcribes with Microsoft, Google or Parakeet on the Mac itself. The iPhone and iPad parts are still plans.
 
 Facts about OpenAI and Apple were checked against their documentation on 2026-12-15. Recheck anything you depend on, especially prices and model names.
 
@@ -8,9 +10,9 @@ Facts about OpenAI and Apple were checked against their documentation on 2026-12
 
 ## 1. What we are building
 
-Yapparrot is a very small dictation tool for **Mac, iPhone and iPad**. You press a key, speak, and the transcribed text lands where your cursor is.
+SpillQuill is a very small dictation tool for **Mac, iPhone and iPad**. You press a key, speak, and the transcribed text lands where your cursor is.
 
-It is a **bring-your-own-key** app: users enter their own OpenAI API key and pay OpenAI directly. There is no Yapparrot server, account or subscription.
+It is a **bring-your-own-key** app: users enter their own OpenAI API key and pay OpenAI directly. There is no SpillQuill server, account or subscription.
 
 Simple Mac dictation apps already exist. The gap is one equally simple, own-key app that covers Mac, iPhone and iPad. Simplicity is the main feature, so when in doubt, leave it out.
 
@@ -20,7 +22,7 @@ Simple Mac dictation apps already exist. The gap is one equally simple, own-key 
 
 | Topic | Decision |
 |---|---|
-| Name | Yapparrot (yap + parrot) |
+| Name | SpillQuill (spill + quill) |
 | Platforms | macOS, iOS and iPadOS |
 | Transcription | OpenAI API, with the user's own key |
 | Mac interface | Menu bar app with a global shortcut |
@@ -67,7 +69,7 @@ Pressing Escape to cancel a recording is a suggested addition.
 
 **Preferred: recording inside the keyboard**
 
-1. The user taps the mic button on the Yapparrot keyboard. Recording starts without leaving the current app.
+1. The user taps the mic button on the SpillQuill keyboard. Recording starts without leaving the current app.
 2. The user taps again to stop.
 3. The text is inserted at the cursor.
 
@@ -100,7 +102,7 @@ With the fallback method, while a session is ready, iOS shows its microphone ind
 
 | Part | Responsibility |
 |---|---|
-| `YapparrotCore` (Swift package) | OpenAI client, history, vocabulary, replacements, settings, Keychain access, recording logic that both platforms share |
+| `SpillQuillCore` (Swift package) | OpenAI client, history, vocabulary, replacements, settings, Keychain access, recording logic that both platforms share |
 | Mac app | Menu bar, global shortcut, paste, permissions |
 | iOS app | Settings, history, permissions, onboarding, and the fallback microphone session |
 | iOS keyboard extension | Recording (preferred method) or start/stop requests (fallback), inserting text, recent transcripts |
@@ -109,7 +111,7 @@ Keep the core free of UI and platform code so that it can be unit-tested without
 
 On iOS, the keyboard and the app are separate processes. Share data through an **App Group**. For the fallback method, Darwin notifications are a reasonable way to signal "start", "stop" and "result ready", with the shared container holding the actual state. Give each recording an ID so that a result is inserted only once, and never by a keyboard that did not ask for it.
 
-With the preferred method, the main app may not be running, so **the keyboard probably has to call OpenAI itself**. It would then need network access and the API key, read from a Keychain access group shared with the app. Keep the OpenAI client in `YapparrotCore` small enough to run in the keyboard.
+With the preferred method, the main app may not be running, so **the keyboard probably has to call OpenAI itself**. It would then need network access and the API key, read from a Keychain access group shared with the app. Keep the OpenAI client in `SpillQuillCore` small enough to run in the keyboard.
 
 ## 5. OpenAI integration
 
@@ -128,7 +130,7 @@ curl https://api.openai.com/v1/audio/transcriptions \
   -H "Authorization: Bearer $OPENAI_API_KEY" \
   -F model=gpt-transcribe \
   -F file=@recording.m4a \
-  -F 'keywords[]=Yapparrot' \
+  -F 'keywords[]=SpillQuill' \
   -F 'languages[]=en'
 ```
 
@@ -152,7 +154,8 @@ curl https://api.openai.com/v1/audio/transcriptions \
 
 - **Microphone** permission is needed to record, and **Accessibility** permission to paste into other apps by simulating ⌘V. Explain each one before macOS asks.
 - Without Accessibility permission, the app must still work: save the transcript, put it on the clipboard and tell the user.
-- Pasting goes through the clipboard. Save its previous contents, including non-text types, and restore them after the paste. Do not restore if something else changed the clipboard in the meantime. Allow time for slow apps to read it.
+- Text is typed at the cursor as keyboard events, which leaves the clipboard alone. This matters most for passwords: putting a copied password back would stop the password manager from clearing it.
+- Text with line breaks is pasted through the clipboard instead, because typing Return could send a message. Save its previous contents, including non-text types, and restore them after the paste. Do not restore if something else changed the clipboard in the meantime. Allow time for slow apps to read it.
 - Plan for distribution **outside the Mac App Store**. Automatic paste may not be compatible with its sandbox. Confirm before committing to the store.
 - Sign development builds with a stable identity. Otherwise, macOS may ask for the permissions again after each rebuild.
 - Password fields can block simulated input. The history covers this case.

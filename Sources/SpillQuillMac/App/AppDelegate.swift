@@ -1,0 +1,257 @@
+import AppKit
+import SpillQuillCore
+
+/// Creates the parts of the app and connects them.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var controller: DictationController?
+    private var paster: Paster?
+    private var statusItem: StatusItemController?
+    private var mainWindow: MainWindow?
+    private var shortcut: GlobalShortcut?
+    private var sleepObserver: (any NSObjectProtocol)?
+    private var permissionObserver: (any NSObjectProtocol)?
+    private var activity: (any NSObjectProtocol)?
+    private var cleanup: Timer?
+    private var hasExplainedAccessibility = false
+    private let alerts = Alerts()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let other = AppIdentity.olderInstance() {
+            other.activate()
+            return NSApp.terminate(nil)
+        }
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.mainMenu = MainMenu.make(target: self, action: #selector(openSettings))
+        build()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        permissionsMayHaveChanged()
+    }
+
+    /// Opening the app again is the way back in if its icon does not fit in the menu bar.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        openMainWindow()
+        return false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        controller?.prepareToQuit()
+        paster?.restoreNow()
+    }
+
+    private func openMainWindow() {
+        mainWindow?.show()
+    }
+
+    @objc private func openSettings() {
+        mainWindow?.show(.general)
+    }
+
+    /// The Globe key only starts working once Accessibility is allowed, which happens outside the app.
+    private func permissionsMayHaveChanged() {
+        mainWindow?.refresh()
+        shortcut?.activate()
+        if shortcut?.errorMessage == nil { controller?.clearProblem(fixedBy: .shortcutSettings) }
+    }
+
+    private func build() {
+        let directory = AppIdentity.dataDirectory
+        let settings = AppSettings()
+        let keyStores = Dictionary(uniqueKeysWithValues: Vendor.online.map {
+            ($0, KeychainAPIKeyStore(service: AppIdentity.identifier, vendor: $0))
+        })
+        let engine = ParakeetEngine(directory: directory.appending(path: "Models", directoryHint: .isDirectory))
+        let vendors = VendorChoice(ready: readyVendors(keyStores: keyStores, settings: settings, engine: engine))
+        let parakeet = ParakeetEngine.isSupported ? ParakeetModel(engine: engine, choice: vendors) : nil
+        let transcribers = makeTranscribers(keyStores: keyStores, settings: settings, engine: engine)
+        let history = HistoryStore(directory: directory.appending(path: "History", directoryHint: .isDirectory))
+        let recordings = RecordingStore(
+            directory: directory.appending(path: "Recordings", directoryHint: .isDirectory)
+        )
+        let hotKeys = SystemHotKeys()
+        let shortcut = GlobalShortcut(defaults: .standard, hotKeys: hotKeys)
+        let microphone = MicrophoneChoice(defaults: .standard, microphones: SystemMicrophones())
+        let paster = Paster(pasteboard: .general, keyboard: SystemKeyboard())
+        let controller = DictationController(services: .init(
+            canTranscribe: { vendors.current != nil },
+            microphone: SystemMicrophone(),
+            recorder: AudioRecorder(microphone: microphone),
+            recordings: recordings,
+            processor: DictationProcessor(
+                transcriber: ChosenVendorTranscriber(choice: vendors, transcribers: transcribers),
+                settings: settings, history: history, recordings: recordings
+            ),
+            output: paster,
+            cancelKey: EscapeKey(hotKeys: hotKeys),
+            beep: { NSSound.beep() }
+        ))
+        let select: @MainActor (Vendor) -> Void = { [weak controller] in
+            vendors.select($0)
+            parakeet?.selectionChanged()
+            controller?.clearProblem(fixedBy: .vendorSettings)
+        }
+        let apiKeys = Vendor.online.map { vendor in
+            APIKeyModel(
+                vendor: vendor, store: keyStores[vendor]!,
+                endpoint: vendor == .microsoft ? settings.microsoftEndpoint : "",
+                test: { key, endpoint in
+                    switch vendor {
+                    case .openAI: try await OpenAITranscriber.test(key: key)
+                    case .microsoft: try await MicrosoftTranscriber.test(key: key, endpoint: endpoint)
+                    case .google: try await GeminiTranscriber.test(key: key)
+                    case .parakeet: break
+                    }
+                },
+                onSave: { [weak controller] endpoint in
+                    if vendor == .microsoft { settings.setMicrosoftEndpoint(endpoint) }
+                    vendors.add(vendor)
+                    controller?.clearProblem(fixedBy: .vendorSettings)
+                },
+                onRemove: {
+                    vendors.remove(vendor)
+                    parakeet?.selectionChanged()
+                }
+            )
+        }
+        let mainWindow = MainWindow(
+            settings: settings, history: history,
+            transcripts: TranscriptsModel(
+                history: history, recordings: recordings,
+                copy: { paster.copy($0) },
+                retry: { [weak controller] in controller?.retry($0) },
+                discard: { [weak self] in self?.confirmDiscard($0) }
+            ),
+            shortcut: shortcut, vendors: VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet), selectVendor: select,
+            fix: { [weak self] in self?.fix($0) }
+        )
+        let statusMenu = StatusMenu(
+            controller: controller, history: history, recordings: recordings, shortcut: shortcut,
+            microphone: microphone, vendors: vendors,
+            actions: .init(
+                copy: { paster.copy($0) },
+                selectVendor: select,
+                discard: { [weak self] in self?.confirmDiscard($0) },
+                fix: { [weak self] in self?.fix($0) },
+                openWindow: { [weak self] in self?.openMainWindow() },
+                quit: { NSApp.terminate(nil) }
+            )
+        )
+        let statusItem = StatusItemController(controller: controller, statusMenu: statusMenu)
+
+        controller.onChange = { [weak self] in
+            self?.statusItem?.update()
+            self?.updateActivity()
+        }
+        controller.onActionableProblem = { [weak self] in self?.explain($0) }
+        let gesture = PressGesture(actions: .init(
+            isRecording: { [weak controller] in controller?.state == .recording },
+            start: { [weak controller] in controller?.start() },
+            stop: { [weak controller] in controller?.stop() },
+            cancel: { [weak controller] in controller?.cancel() }
+        ))
+        shortcut.handlers = HotKeyHandlers(
+            press: { gesture.press() }, release: { gesture.release() }, interrupt: { gesture.interrupt() }
+        )
+        self.shortcut = shortcut
+        permissionObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                // The notification comes slightly before the new permission takes effect.
+                try? await Task.sleep(for: .milliseconds(500))
+                self?.permissionsMayHaveChanged()
+            }
+        }
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+        ) { [weak controller] _ in
+            MainActor.assumeIsolated { controller?.macWillSleep() }
+        }
+        self.controller = controller
+        self.paster = paster
+        self.statusItem = statusItem
+        self.mainWindow = mainWindow
+
+        controller.discardExpiredRecordings()
+        cleanup = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak controller] _ in
+            MainActor.assumeIsolated { controller?.discardExpiredRecordings() }
+        }
+
+        shortcut.activate()
+        if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
+        if vendors.ready.isEmpty { mainWindow.showWelcome() }
+
+        if vendors.current == .parakeet { parakeet?.selectionChanged() }
+        if let vendor = vendors.current, let keyStore = keyStores[vendor] {
+            // macOS may ask the user to allow this after an update. Better now than in the middle of a dictation.
+            Task.detached { _ = try? keyStore.read() }
+        }
+    }
+
+    private func readyVendors(
+        keyStores: [Vendor: KeychainAPIKeyStore], settings: AppSettings, engine: ParakeetEngine
+    ) -> Set<Vendor> {
+        // The settings say so when the Keychain cannot be used.
+        var ready = Set(keyStores.filter { (try? $0.value.hasKey()) == true }.keys)
+        if settings.microsoftEndpoint.isEmpty { ready.remove(.microsoft) }
+        if ParakeetEngine.isSupported, engine.isDownloaded { ready.insert(.parakeet) }
+        return ready
+    }
+
+    private func makeTranscribers(
+        keyStores: [Vendor: KeychainAPIKeyStore], settings: AppSettings, engine: ParakeetEngine
+    ) -> [Vendor: any Transcribing] {
+        [
+            .openAI: OpenAITranscriber(keyStore: keyStores[.openAI]!),
+            .microsoft: MicrosoftTranscriber(
+                keyStore: keyStores[.microsoft]!, endpoint: { await settings.microsoftEndpoint }
+            ),
+            .google: GeminiTranscriber(keyStore: keyStores[.google]!),
+            .parakeet: engine,
+        ]
+    }
+
+    private func explain(_ problem: Problem) {
+        if problem.remedy == .accessibilityPermission {
+            // Working without this permission is a valid choice, so ask once and then only use the menu.
+            guard !hasExplainedAccessibility else { return }
+            hasExplainedAccessibility = true
+        }
+        alerts.show(problem) { [weak self] in self?.fix($0) }
+    }
+
+    private func fix(_ remedy: Problem.Remedy) {
+        switch remedy {
+        case .vendorSettings: mainWindow?.show(.vendors)
+        case .shortcutSettings: mainWindow?.show(.general)
+        case .microphonePermission: SystemSettings.openMicrophone()
+        case .accessibilityPermission:
+            // The request is what adds the app to the list. The system's own question may not appear a second
+            // time, so open the list as well.
+            SystemKeyboard.requestPermission()
+            SystemSettings.openAccessibility()
+        }
+    }
+
+    private func confirmDiscard(_ recording: Recording) {
+        let confirmed = alerts.confirm(
+            title: "Discard this recording?",
+            message: "The audio will be deleted and cannot be transcribed later.",
+            button: "Discard"
+        )
+        if confirmed { controller?.discardFailedRecording(recording) }
+    }
+
+    /// Keeps macOS from slowing the app down, or going to sleep, in the middle of a dictation.
+    private func updateActivity() {
+        let isBusy = controller?.state == .recording || controller?.state == .transcribing
+        if isBusy, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Dictation")
+        } else if !isBusy, let activity {
+            ProcessInfo.processInfo.endActivity(activity)
+            self.activity = nil
+        }
+    }
+}

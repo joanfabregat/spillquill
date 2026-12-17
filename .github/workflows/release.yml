@@ -1,0 +1,65 @@
+name: Release
+
+# Publish a GitHub release for a signed tag such as v0.1.0-beta.1. This adds the signed app to it.
+# See docs/RELEASING.md.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    # Holds the signing secrets. Only version tags may use it.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the version from the tag
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then
+            echo "Unexpected tag: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - run: scripts/test.sh
+      - name: Sign, notarize and package
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          SPILLQUILL_BUILD: ${{ github.run_number }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          export NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8"
+          trap 'security delete-keychain "$keychain" || true; rm -f "$RUNNER_TEMP/certificate.p12" "$NOTARY_KEY_FILE"' EXIT
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          printf '%s\n' "$NOTARY_KEY" > "$NOTARY_KEY_FILE"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          SPILLQUILL_SIGN_IDENTITY="$(security find-identity -v -p codesigning "$keychain" \
+            | awk '/Developer ID Application/ { print $2; exit }')"
+          [ -n "$SPILLQUILL_SIGN_IDENTITY" ] || { echo "No Developer ID Application certificate" >&2; exit 1; }
+          export SPILLQUILL_SIGN_IDENTITY
+          scripts/package.sh "$VERSION"
+      - name: Add the app to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "build/release/SpillQuill-$VERSION.dmg" --repo "$GITHUB_REPOSITORY"
