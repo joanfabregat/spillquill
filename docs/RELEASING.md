@@ -13,8 +13,23 @@ Create an environment named `release` in the repository's settings. Under "Deplo
 | `NOTARY_KEY` | The text of an App Store Connect API key (`.p8`) with the Developer role |
 | `NOTARY_KEY_ID` | The ID of that key |
 | `NOTARY_ISSUER_ID` | The issuer ID shown above the list of keys |
+| `PROVISIONING_PROFILE` | The provisioning profile described below, in Base64 |
 
 Never put these in the repository, an issue or a chat. Delete the exported `.p12` afterwards.
+
+### The profile for iCloud
+
+Syncing settings needs a provisioning profile, in which Apple allows the app to use iCloud. At <https://developer.apple.com/account/resources>:
+
+1. Under "Identifiers", open `com.joanfabregat.spillquill`, or register it as an App ID for macOS. Turn on "iCloud" and save.
+2. Under "Profiles", create a profile of the type "Developer ID", choose that App ID and the "Developer ID Application" certificate that signs the app, and download it.
+3. Give it to GitHub:
+
+   ```bash
+   base64 -i ~/Downloads/<profile>.provisionprofile | gh secret set PROVISIONING_PROFILE --env release
+   ```
+
+Make a new profile when the certificate changes. The profile contains your team ID, so keep it out of the repository.
 
 ## Each release
 
@@ -31,4 +46,4 @@ If the workflow fails, fix the cause and run it again from the Actions page. The
 scripts/package.sh 0.1.0-beta.1
 ```
 
-Without a certificate this only checks that the image can be built.
+Without a certificate this only checks that the image can be built. Without `SPILLQUILL_PROFILE`, which is the normal case on your own Mac, the app does not offer to sync.

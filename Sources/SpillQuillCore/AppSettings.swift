@@ -5,14 +5,19 @@ import Observation
 @MainActor
 @Observable
 public final class AppSettings {
-    public private(set) var languages: [String] = []
-    public private(set) var vocabulary: [String] = []
-    public private(set) var replacements: [Replacement] = []
+    public private(set) var languages: [String] = [] { didSet { changed(oldValue, languages) } }
+    public private(set) var vocabulary: [String] = [] { didSet { changed(oldValue, vocabulary) } }
+    public private(set) var replacements: [Replacement] = [] { didSet { changed(oldValue, replacements) } }
     /// The address or region of the user's Azure resource. Not a secret.
     public private(set) var microsoftEndpoint = ""
 
     /// Whether the local model's "uh" and "um" are removed.
-    public private(set) var leavesOutFillers = true
+    public private(set) var leavesOutFillers = true {
+        didSet { changed(oldValue, leavesOutFillers) }
+    }
+
+    /// Called after a change to anything that is synced.
+    @ObservationIgnored var onChange: (() -> Void)?
 
     private let defaults: UserDefaults
 
@@ -101,6 +106,19 @@ public final class AppSettings {
         try? store(updated)
     }
 
+    /// Takes over what comes from another device. Leaves out what this version does not accept.
+    func apply(languages: [String], vocabulary: [String], replacements: [Replacement], leavesOutFillers: Bool) {
+        let languages = languages.filter { (try? Validation.language($0)) == $0 }.withoutDuplicates()
+        let vocabulary = vocabulary.filter { (try? Validation.term($0)) == $0 }.withoutDuplicates()
+        if languages != self.languages { try? setLanguages(languages) }
+        if vocabulary != self.vocabulary {
+            self.vocabulary = vocabulary
+            defaults.set(vocabulary, forKey: Key.vocabulary)
+        }
+        if replacements != self.replacements { try? store(replacements) }
+        if leavesOutFillers != self.leavesOutFillers { setLeavesOutFillers(leavesOutFillers) }
+    }
+
     /// Always spelled right, without being in the user's list.
     private static let builtInTerm = "SpillQuill"
 
@@ -111,6 +129,10 @@ public final class AppSettings {
             languages: languages, keywords: vocabulary + (hasBuiltIn ? [] : [Self.builtInTerm]),
             leavesOutFillers: leavesOutFillers
         )
+    }
+
+    private func changed<Value: Equatable>(_ old: Value, _ new: Value) {
+        if old != new { onChange?() }
     }
 
     private func store(_ updated: [Replacement]) throws {

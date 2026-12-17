@@ -37,6 +37,7 @@ There are no automatic updates yet, so check Releases for new versions.
 - The latest 5 transcripts are kept on your Mac. You can delete them under **Privacy**.
 - **Statistics** are kept on your Mac too. They are only numbers: words and time for each day and service.
 - API keys are kept in your Mac's Keychain.
+- You can sync your vocabulary, replacements and languages between your Macs with iCloud, under **General**. It is off until you turn it on. API keys are never synced.
 
 ## Build it yourself
 

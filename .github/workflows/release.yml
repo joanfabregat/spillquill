@@ -39,13 +39,17 @@ jobs:
           NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          PROVISIONING_PROFILE: ${{ secrets.PROVISIONING_PROFILE }}
           SPILLQUILL_BUILD: ${{ github.run_number }}
         run: |
           umask 077
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password="$(openssl rand -hex 24)"
           export NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8"
-          trap 'security delete-keychain "$keychain" || true; rm -f "$RUNNER_TEMP/certificate.p12" "$NOTARY_KEY_FILE"' EXIT
+          export SPILLQUILL_PROFILE="$RUNNER_TEMP/spillquill.provisionprofile"
+          trap 'security delete-keychain "$keychain" || true; rm -f "$RUNNER_TEMP/certificate.p12" "$NOTARY_KEY_FILE" "$SPILLQUILL_PROFILE"' EXIT
+          [ -n "$PROVISIONING_PROFILE" ] || { echo "Set PROVISIONING_PROFILE first. See docs/RELEASING.md." >&2; exit 1; }
+          printf '%s' "$PROVISIONING_PROFILE" | base64 --decode > "$SPILLQUILL_PROFILE"
           printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
           printf '%s\n' "$NOTARY_KEY" > "$NOTARY_KEY_FILE"
           security create-keychain -p "$password" "$keychain"

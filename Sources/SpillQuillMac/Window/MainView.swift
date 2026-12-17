@@ -13,6 +13,7 @@ struct MainView: View {
     let history: HistoryForm
     let shortcut: GlobalShortcut
     let vendors: VendorSetup
+    let sync: SettingsSync?
     let selectVendor: @MainActor (Vendor) -> Void
     let fix: @MainActor (Problem.Remedy) -> Void
 
@@ -44,7 +45,8 @@ struct MainView: View {
         switch navigation.page ?? .transcripts {
         case .transcripts: TranscriptsView(model: transcripts, shortcut: shortcut)
         case .statistics: StatisticsView(model: statistics)
-        case .general: GeneralSettings(system: system, recorder: recorder, shortcut: shortcut, fix: fix)
+        case .general:
+            GeneralSettings(system: system, recorder: recorder, shortcut: shortcut, sync: sync, fix: fix)
         case .vendors:
             VendorSettings(
                 setup: vendors, select: selectVendor,
@@ -53,7 +55,9 @@ struct MainView: View {
         case .languages: LanguageSettings(form: languages)
         case .vocabulary: VocabularySettings(form: vocabulary)
         case .replacements: ReplacementSettings(form: replacements)
-        case .privacy: PrivacySettings(form: history, vendor: vendors.choice.current)
+        case .privacy: PrivacySettings(
+                form: history, vendor: vendors.choice.current, usesICloud: sync?.isOn ?? false
+            )
         }
     }
 }

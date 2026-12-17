@@ -1,0 +1,29 @@
+import SwiftUI
+import SpillQuillCore
+
+struct SyncSettings: View {
+    let sync: SettingsSync
+
+    var body: some View {
+        Section("iCloud") {
+            Toggle(isOn: isOn) {
+                Text("Sync with your other Macs")
+                NoteText("Keeps your vocabulary, replacements and languages the same on every Mac that uses your Apple "
+                    + "Account. API keys stay on this Mac.")
+            }
+            ErrorText(message: Self.message(for: sync.problem))
+        }
+    }
+
+    static func message(for problem: SettingsSync.Problem?) -> String? {
+        switch problem {
+        case .full: "Your vocabulary and replacements are too large for iCloud. Remove some to sync again."
+        case .needsUpdate: "Another Mac has a newer version of SpillQuill. Update this one to sync again."
+        case nil: nil
+        }
+    }
+
+    private var isOn: Binding<Bool> {
+        Binding(get: { sync.isOn }, set: { $0 ? sync.turnOn() : sync.turnOff() })
+    }
+}

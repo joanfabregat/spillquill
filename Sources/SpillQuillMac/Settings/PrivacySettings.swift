@@ -4,16 +4,22 @@ import SpillQuillCore
 struct PrivacySettings: View {
     @Bindable var form: HistoryForm
     let vendor: Vendor?
+    let usesICloud: Bool
 
     var body: some View {
         Form {
             Section("What leaves your Mac") {
                 if vendor == .parakeet {
-                    Text("Nothing. Parakeet transcribes your dictations on this Mac. Only its download comes from the "
+                    Text((usesICloud ? "" : "Nothing. ") + "Parakeet transcribes your dictations on this Mac. Only its download comes from the "
                         + "internet.")
                 } else {
                     Text("When you stop a dictation, its audio, your languages and your vocabulary are sent to "
-                        + "\(vendor?.name ?? "the service you choose") with your own key, and nothing is sent anywhere else.")
+                        + "\(vendor?.name ?? "the service you choose") with your own key"
+                        + (usesICloud ? "." : ", and nothing is sent anywhere else."))
+                }
+                if usesICloud {
+                    Text("Your vocabulary, replacements and languages are also kept in your own iCloud account, to "
+                        + "sync them. You can turn that off under General.")
                 }
             }
             Section("History") {

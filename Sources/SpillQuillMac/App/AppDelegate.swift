@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var mainWindow: MainWindow?
     private var shortcut: GlobalShortcut?
+    private var sync: SettingsSync?
     private var sleepObserver: (any NSObjectProtocol)?
     private var permissionObserver: (any NSObjectProtocol)?
     private var activity: (any NSObjectProtocol)?
@@ -59,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func build() {
         let directory = AppIdentity.dataDirectory
         let settings = AppSettings()
+        let sync = ICloudStore().map { SettingsSync(settings: settings, cloud: $0) }
         let keyStores = Dictionary(uniqueKeysWithValues: Vendor.online.map {
             ($0, KeychainAPIKeyStore(service: AppIdentity.identifier, vendor: $0))
         })
@@ -125,7 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 retry: { [weak controller] in controller?.retry($0) },
                 discard: { [weak self] in self?.confirmDiscard($0) }
             ),
-            shortcut: shortcut, vendors: VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet), selectVendor: select,
+            shortcut: shortcut, vendors: VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet),
+            sync: sync, selectVendor: select,
             fix: { [weak self] in self?.fix($0) }
         )
         let statusMenu = StatusMenu(
@@ -175,12 +178,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.paster = paster
         self.statusItem = statusItem
         self.mainWindow = mainWindow
+        self.sync = sync
 
         controller.discardExpiredRecordings()
         cleanup = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak controller] _ in
             MainActor.assumeIsolated { controller?.discardExpiredRecordings() }
         }
 
+        sync?.start()
         shortcut.activate()
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
         if vendors.ready.isEmpty { mainWindow.showWelcome() }

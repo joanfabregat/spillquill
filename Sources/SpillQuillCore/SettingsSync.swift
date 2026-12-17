@@ -1,0 +1,150 @@
+import Foundation
+import Observation
+
+/// A small storage that the system keeps the same on all devices of the user.
+@MainActor
+public protocol CloudStoring: AnyObject {
+    var onEvent: (@MainActor (CloudEvent) -> Void)? { get set }
+    func read() -> Data?
+    func write(_ data: Data)
+    /// Asks for news. They arrive as an event.
+    func refresh()
+}
+
+public enum CloudEvent: Sendable {
+    /// Another device changed something, or the first download finished.
+    case changed
+    case full
+}
+
+/// Keeps the vocabulary, the replacements and the languages the same on all devices. API keys, the shortcut and
+/// everything else about one device stay there.
+@MainActor
+@Observable
+public final class SettingsSync {
+    public enum Problem {
+        case full
+        /// Another device has a newer app, which stores something that this one would damage.
+        case needsUpdate
+    }
+
+    private static let isOnKey = "syncsSettings"
+    private static let stateKey = "syncState"
+
+    public private(set) var isOn: Bool
+    public private(set) var problem: Problem?
+
+    private let settings: AppSettings
+    private let cloud: any CloudStoring
+    private let defaults: UserDefaults
+    private let now: () -> Date
+    private var state: SyncState?
+    private var isApplying = false
+
+    public init(
+        settings: AppSettings, cloud: any CloudStoring, defaults: UserDefaults = .standard,
+        now: @escaping () -> Date = Date.init
+    ) {
+        self.settings = settings
+        self.cloud = cloud
+        self.defaults = defaults
+        self.now = now
+        isOn = defaults.bool(forKey: Self.isOnKey)
+        state = defaults.data(forKey: Self.stateKey).flatMap { try? JSONDecoder().decode(SyncState.self, from: $0) }
+        settings.onChange = { [weak self] in self?.settingsChanged() }
+        cloud.onEvent = { [weak self] in self?.received($0) }
+    }
+
+    public func start() {
+        guard isOn else { return }
+        cloud.refresh()
+        record()
+        exchange()
+    }
+
+    /// What is on this device and what is in iCloud are put together. Nothing is lost on either side.
+    public func turnOn() {
+        guard !isOn else { return }
+        isOn = true
+        defaults.set(true, forKey: Self.isOnKey)
+        start()
+    }
+
+    /// Everything stays as it is, here and in iCloud.
+    public func turnOff() {
+        isOn = false
+        problem = nil
+        state = nil
+        defaults.set(false, forKey: Self.isOnKey)
+        defaults.removeObject(forKey: Self.stateKey)
+    }
+
+    private func settingsChanged() {
+        guard isOn, !isApplying else { return }
+        record()
+        exchange()
+    }
+
+    private func received(_ event: CloudEvent) {
+        guard isOn else { return }
+        switch event {
+        case .changed: exchange()
+        case .full: problem = .full
+        }
+    }
+
+    /// Notes what the user changed on this device.
+    private func record() {
+        let date = now()
+        let isFirstTime = state == nil
+        var state = state ?? SyncState()
+        state.languages.record(settings.languages.map { ($0, $0) }, now: date) {
+            (try? Validation.language($0)) == $0
+        }
+        state.vocabulary.record(settings.vocabulary.map { ($0, $0) }, now: date) { (try? Validation.term($0)) == $0 }
+        state.replacements.record(settings.replacements.map { ($0.id.uuidString, $0) }, now: date) { _ in true }
+        if state.leavesOutFillers.value != settings.leavesOutFillers {
+            // The first time, nobody knows when it was chosen, so a choice made on another device counts for more.
+            let changed = isFirstTime ? .longAgo : max(date, state.leavesOutFillers.changed + 0.001)
+            state.leavesOutFillers = SyncedValue(value: settings.leavesOutFillers, changed: changed)
+        }
+        save(state)
+    }
+
+    /// Merges what is in iCloud into this device, and writes the result back if iCloud lacks something.
+    private func exchange() {
+        guard var merged = state else { return }
+        var stored: SyncState?
+        if let data = cloud.read() {
+            struct Version: Decodable { let version: Int }
+            let version = (try? JSONDecoder().decode(Version.self, from: data))?.version ?? 0
+            guard version <= SyncState.currentVersion else {
+                problem = .needsUpdate
+                return
+            }
+            // Damaged data is replaced with what is on this device.
+            stored = try? JSONDecoder().decode(SyncState.self, from: data)
+        }
+        if problem == .needsUpdate { problem = nil }
+        if let stored { merged.merge(stored, now: now()) }
+
+        // First the settings and then the notes about them. After a crash in between, `record` sees the difference.
+        isApplying = true
+        settings.apply(
+            languages: merged.languages.items, vocabulary: merged.vocabulary.items,
+            replacements: merged.replacements.items, leavesOutFillers: merged.leavesOutFillers.value
+        )
+        isApplying = false
+        save(merged)
+        if merged != stored, let data = try? JSONEncoder().encode(merged) {
+            problem = nil
+            cloud.write(data)
+        }
+    }
+
+    private func save(_ newState: SyncState) {
+        guard newState != state else { return }
+        state = newState
+        defaults.set(try? JSONEncoder().encode(newState), forKey: Self.stateKey)
+    }
+}
