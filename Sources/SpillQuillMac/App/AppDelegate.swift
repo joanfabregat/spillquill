@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let recordings = RecordingStore(
             directory: directory.appending(path: "Recordings", directoryHint: .isDirectory)
         )
+        let usage = UsageStore(directory: directory.appending(path: "Statistics", directoryHint: .isDirectory))
         let hotKeys = SystemHotKeys()
         let shortcut = GlobalShortcut(defaults: .standard, hotKeys: hotKeys)
         let microphone = MicrophoneChoice(defaults: .standard, microphones: SystemMicrophones())
@@ -81,7 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             recordings: recordings,
             processor: DictationProcessor(
                 transcriber: ChosenVendorTranscriber(choice: vendors, transcribers: transcribers),
-                settings: settings, history: history, recordings: recordings
+                settings: settings, history: history, recordings: recordings, usage: usage,
+                vendor: { vendors.current }
             ),
             output: paster,
             cancelKey: EscapeKey(hotKeys: hotKeys),
@@ -116,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         let mainWindow = MainWindow(
-            settings: settings, history: history,
+            settings: settings, history: history, usage: usage,
             transcripts: TranscriptsModel(
                 history: history, recordings: recordings,
                 copy: { paster.copy($0) },

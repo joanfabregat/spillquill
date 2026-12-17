@@ -19,6 +19,7 @@ struct PrivacySettings: View {
             Section("History") {
                 Text("The latest \(HistoryStore.limit) transcripts are kept on this Mac. Audio is deleted once it is "
                     + "transcribed. If that fails, it is kept for an hour so that you can retry.")
+                Text("Statistics are kept too. They are only numbers: words and time for each day and service.")
                 Button("Clear History…", role: .destructive) { form.asksToClear = true }
                     .disabled(form.isEmpty)
                 ErrorText(message: form.errorMessage)

@@ -4,14 +4,15 @@ import SwiftUI
 import SpillQuillCore
 
 enum Page: CaseIterable, Identifiable {
-    case transcripts, general, vendors, languages, vocabulary, replacements, privacy
+    case transcripts, statistics, general, vendors, languages, vocabulary, replacements, privacy
 
-    static let settings = allCases.filter { $0 != .transcripts }
+    static let settings = allCases.filter { $0 != .transcripts && $0 != .statistics }
     var id: Self { self }
 
     var title: String {
         switch self {
         case .transcripts: "Transcripts"
+        case .statistics: "Statistics"
         case .general: "General"
         case .vendors: "Transcription"
         case .languages: "Languages"
@@ -24,6 +25,7 @@ enum Page: CaseIterable, Identifiable {
     var symbolName: String {
         switch self {
         case .transcripts: "text.bubble"
+        case .statistics: "chart.bar"
         case .general: "gearshape"
         case .vendors: "waveform"
         case .languages: "globe"
@@ -50,13 +52,14 @@ final class MainWindow: NSObject, NSWindowDelegate {
     private let shortcutRecorder: ShortcutRecorder
 
     init(
-        settings: AppSettings, history: HistoryStore, transcripts: TranscriptsModel, shortcut: GlobalShortcut,
-        vendors: VendorSetup,
+        settings: AppSettings, history: HistoryStore, usage: UsageStore, transcripts: TranscriptsModel,
+        shortcut: GlobalShortcut, vendors: VendorSetup,
         selectVendor: @escaping @MainActor (Vendor) -> Void, fix: @escaping @MainActor (Problem.Remedy) -> Void
     ) {
         shortcutRecorder = ShortcutRecorder(shortcut: shortcut)
         let view = MainView(
-            navigation: navigation, transcripts: transcripts, system: system, recorder: shortcutRecorder,
+            navigation: navigation, transcripts: transcripts, statistics: StatisticsModel(usage: usage),
+            system: system, recorder: shortcutRecorder,
             languages: LanguagesForm(settings: settings), vocabulary: VocabularyForm(settings: settings),
             replacements: ReplacementsForm(settings: settings), history: HistoryForm(history: history),
             shortcut: shortcut, vendors: vendors, selectVendor: selectVendor, fix: fix

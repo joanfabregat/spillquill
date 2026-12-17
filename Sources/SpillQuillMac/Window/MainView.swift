@@ -4,6 +4,7 @@ import SpillQuillCore
 struct MainView: View {
     @Bindable var navigation: Navigation
     let transcripts: TranscriptsModel
+    let statistics: StatisticsModel
     let system: SystemStatus
     let recorder: ShortcutRecorder
     let languages: LanguagesForm
@@ -20,6 +21,7 @@ struct MainView: View {
         NavigationSplitView {
             List(selection: $navigation.page) {
                 row(.transcripts)
+                row(.statistics)
                 Section("Settings") {
                     ForEach(Page.settings) { row($0) }
                 }
@@ -41,6 +43,7 @@ struct MainView: View {
     @ViewBuilder private var detail: some View {
         switch navigation.page ?? .transcripts {
         case .transcripts: TranscriptsView(model: transcripts, shortcut: shortcut)
+        case .statistics: StatisticsView(model: statistics)
         case .general: GeneralSettings(system: system, recorder: recorder, shortcut: shortcut, fix: fix)
         case .vendors:
             VendorSettings(
