@@ -1,6 +1,6 @@
 # Privacy policy
 
-SpillQuill is a free, open-source dictation app by Joan Fabrégat. It has no account, no ads and no tracking. Joan Fabrégat receives none of your recordings, texts, settings or keys, only a count of launches that you can turn off.
+SpillQuill is a free, open-source dictation app by Joan Fabrégat. It has no account and no ads, and it does not follow you across apps or websites. Joan Fabrégat receives none of your recordings, texts, settings or keys. The only thing SpillQuill sends to Joan Fabrégat is a count of how often it is opened, which you can turn off.
 
 Last changed on December 17, 2026.
 
