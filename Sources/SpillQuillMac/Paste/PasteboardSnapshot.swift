@@ -1,3 +1,4 @@
+#if FullEdition
 import AppKit
 
 /// A copy of everything on a pasteboard, in every format, so that it can be put back.
@@ -23,3 +24,4 @@ struct PasteboardSnapshot {
         })
     }
 }
+#endif

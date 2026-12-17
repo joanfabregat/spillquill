@@ -50,9 +50,26 @@ final class Alerts {
     /// windows stay behind those of the app in front.
     static func activateApp() { NSApp.activate(ignoringOtherApps: true) }
 
+    /// Shows the app in the Dock and in Command-Tab for as long as it has a window.
+    static func bringToFront(_ window: NSWindow) {
+        NSApp.setActivationPolicy(.regular)
+        window.makeKeyAndOrderFront(nil)
+        // In front of the other apps, even if macOS does not make this one active right away.
+        window.orderFrontRegardless()
+        activateApp()
+    }
+
+    static func windowWillClose(_ window: NSWindow) {
+        returnToPreviousApp(closing: window)
+        if !hasWindow(besides: window) { NSApp.setActivationPolicy(.accessory) }
+    }
+
     /// Without a Dock icon or a window, the app would stay in front and swallow the next paste.
     static func returnToPreviousApp(closing closedWindow: NSWindow? = nil) {
-        let hasWindow = NSApp.windows.contains { $0 !== closedWindow && $0.isVisible && $0.styleMask.contains(.titled) }
-        if !hasWindow { NSApp.hide(nil) }
+        if !hasWindow(besides: closedWindow) { NSApp.hide(nil) }
+    }
+
+    private static func hasWindow(besides other: NSWindow?) -> Bool {
+        NSApp.windows.contains { $0 !== other && $0.isVisible && $0.styleMask.contains(.titled) }
     }
 }

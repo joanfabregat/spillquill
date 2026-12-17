@@ -26,7 +26,7 @@ struct DictationControllerTests {
         processor = FakeProcessor(recordings: recordings, log: log)
         output = FakeOutput(log: log)
         services = .init(
-            canTranscribe: { [switches] in switches.hasVendor },
+            recordingFormat: { [switches] in switches.hasVendor ? .m4a : nil },
             microphone: microphone, recorder: recorder, recordings: recordings, processor: processor,
             output: output, cancelKey: cancelKey, beep: { [switches] in switches.beeps += 1 }
         )
@@ -263,6 +263,28 @@ struct DictationControllerTests {
         output.outcome = .needsAccessibility
         await dictate(.success("Hello"))
         #expect(switches.alerts == [.accessibilityMissing])
+    }
+
+    @Test func copiedTextIsGoodNewsAndNotAProblem() async {
+        output.outcome = .copied
+        await dictate(.success("Hello"))
+        #expect(controller.problem == nil)
+        #expect(controller.notice == "The text is on the clipboard. Press Command-V to paste it.")
+        #expect(StatusIcon(controller) == .notice)
+        #expect(switches.beeps == 0 && switches.alerts.isEmpty)
+        controller.toggle()
+        #expect(controller.notice == nil)
+    }
+
+    @Test func copiedTextStillSaysThatTheRecordingStoppedEarly() async {
+        output.outcome = .copied
+        controller.toggle()
+        recorder.onUnexpectedStop?()
+        #expect(await eventually { processor.isWaiting })
+        processor.finish(.success("Half"))
+        #expect(await eventually { controller.state == .idle })
+        #expect(controller.notice != nil)
+        #expect(controller.problem == .stoppedEarly)
     }
 
     @Test func quitWhileRecordingKeepsTheAudio() {

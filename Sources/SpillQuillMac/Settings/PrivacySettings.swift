@@ -22,11 +22,8 @@ struct PrivacySettings: View {
                     Text("Your vocabulary, replacements and languages are also kept in your own iCloud account, to "
                         + "sync them. You can turn that off under General.")
                 }
-                Toggle("Count when SpillQuill opens", isOn: Binding(
-                    get: { launches.isOn }, set: { launches.set($0) }
-                ))
-                NoteText("Tells the developer’s own server which version was opened, to learn how many people use it. "
-                    + "Like any server, it sees your IP address. It gets nothing that you say, write or set.")
+                LaunchCountToggle(launches: launches)
+                Link("Privacy policy", destination: AppIdentity.privacyPolicy)
             }
             Section("History") {
                 Text("The latest \(HistoryStore.limit) transcripts are kept on this Mac. Audio is deleted once it is "

@@ -19,7 +19,7 @@ struct DictationProcessorTests {
         history = HistoryStore(directory: temporary.url.appending(path: "history"))
         recordings = RecordingStore(directory: temporary.url.appending(path: "recordings"))
         usage = UsageStore(directory: temporary.url.appending(path: "statistics"))
-        recording = try recordings.makeRecording()
+        recording = try recordings.makeRecording(.m4a)
         try Data("audio".utf8).write(to: recording.url)
     }
 

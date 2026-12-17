@@ -43,23 +43,9 @@ struct OggOpusFileTests {
         return pages
     }
 
-    private func recording(seconds: Double) throws -> URL {
-        let url = files.url.appending(path: "recording.m4a")
-        let file = try AVAudioFile(forWriting: url, settings: [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 24_000.0, AVNumberOfChannelsKey: 1,
-        ])
-        let count = AVAudioFrameCount(seconds * 24_000)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: count))
-        buffer.frameLength = count
-        for frame in 0..<Int(count) { buffer.floatChannelData![0][frame] = sin(Float(frame) * 0.1) / 2 }
-        try file.write(from: buffer)
-        file.close()
-        return url
-    }
-
     @Test(arguments: [0.3, 1, 5.5]) func writesAWholeRecording(seconds: Double) throws {
         let url = files.url.appending(path: "audio.ogg")
-        try OggOpusFile.convert(recording(seconds: seconds), to: url)
+        try writeTone(to: url, seconds: seconds)
         let data = try Data(contentsOf: url)
         let pages = try pages(data)
         #expect(pages.allSatisfy { $0.hasValidChecksum })
@@ -78,8 +64,8 @@ struct OggOpusFileTests {
         #expect(packetCount * 960 >= end)
         #expect(zip(audio, audio.dropFirst()).allSatisfy { $0.position < $1.position })
         #expect(try permissions(of: url) == 0o600)
-        // Well below the 260 kB a minute of the recording itself, with room for the headers.
-        #expect(Double(data.count) < 4500 * seconds + 1000)
+        // About 290 kB a minute, with room for the headers.
+        #expect(Double(data.count) < 6000 * seconds + 1000)
     }
 
     /// The published check value for this kind of checksum.
@@ -87,11 +73,15 @@ struct OggOpusFileTests {
         #expect(OggOpusFile.checksum(Data("123456789".utf8)) == 0x89A1_897F)
     }
 
-    @Test func refusesADamagedRecording() throws {
-        let damaged = try files.file("damaged.m4a")
-        let target = files.url.appending(path: "audio.ogg")
-        #expect(throws: TranscriptionError.unreadableRecording) {
-            try OggOpusFile.convert(damaged, to: target)
-        }
+    /// As after a crash in the middle of a recording.
+    @Test func readsWhatWasWrittenSoFar() throws {
+        let url = files.url.appending(path: "audio.ogg")
+        try writeTone(to: url, seconds: 5.5)
+        let data = try Data(contentsOf: url)
+        try data.prefix(data.count - 10).write(to: url)
+        #expect(abs(RecordingFile.length(of: url) - 5) < 0.1)
+        let wav = files.url.appending(path: "audio.wav")
+        try RecordingFile.convert(url, to: wav)
+        #expect(abs(RecordingFile.length(of: wav) - 5) < 0.1)
     }
 }

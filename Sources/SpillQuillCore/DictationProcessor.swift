@@ -40,7 +40,7 @@ public final class DictationProcessor {
             if let vendor {
                 // Statistics are not worth failing a dictation for.
                 try? usage.add(
-                    words: UsageStore.words(in: text), seconds: UsageStore.seconds(ofAudioAt: recording.url),
+                    words: UsageStore.words(in: text), seconds: RecordingFile.length(of: recording.url),
                     vendor: vendor
                 )
             }

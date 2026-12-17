@@ -1,4 +1,4 @@
-import AVFoundation
+import Foundation
 
 enum RecorderError: LocalizedError {
     case noInputDevice
@@ -12,20 +12,13 @@ enum RecorderError: LocalizedError {
     }
 }
 
-/// Writes speech straight to disk as small mono AAC files: one hour is about 14 MB, under every vendor's limit.
+/// Writes speech straight to disk, in the format that the file extension stands for.
 @MainActor
-final class AudioRecorder: NSObject, AudioRecording {
-    nonisolated static let format: [String: any Sendable] = [
-        AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-        AVSampleRateKey: 24_000.0,
-        AVNumberOfChannelsKey: 1,
-        AVEncoderBitRateKey: 32_000,
-    ]
-
+final class AudioRecorder: AudioRecording {
     var onUnexpectedStop: (@MainActor () -> Void)?
 
     private let microphone: MicrophoneChoice
-    private var recorder: (any AudioCapture)?
+    private var recorder: MicrophoneRecording?
     private var watchdog: Task<Void, Never>?
 
     init(microphone: MicrophoneChoice) {
@@ -33,32 +26,11 @@ final class AudioRecorder: NSObject, AudioRecording {
     }
 
     func start(writingTo url: URL) throws {
-        guard microphone.inUse != nil else { throw RecorderError.noInputDevice }
-        let recorder: any AudioCapture = if let selected = microphone.connectedSelection {
-            try startRecording(from: selected, to: url)
-        } else {
-            try startDefaultRecording(to: url)
-        }
+        guard let microphone = microphone.inUse else { throw RecorderError.noInputDevice }
+        let recorder = try MicrophoneRecording(url: url, microphoneID: microphone.id)
+        try recorder.start()
         self.recorder = recorder
         watchdog = Task { [weak self] in await self?.watch(recorder) }
-    }
-
-    private func startRecording(from microphone: Microphone, to url: URL) throws -> MicrophoneRecording {
-        let recording = try MicrophoneRecording(url: url, settings: Self.format, microphoneID: microphone.id)
-        try recording.start()
-        return recording
-    }
-
-    private func startDefaultRecording(to url: URL) throws -> AVAudioRecorder {
-        let recorder = try AVAudioRecorder(url: url, settings: Self.format)
-        recorder.delegate = self
-        recorder.isMeteringEnabled = true
-        guard recorder.record() else {
-            recorder.delegate = nil
-            recorder.stop()
-            throw RecorderError.couldNotStart
-        }
-        return recorder
     }
 
     var level: Double {
@@ -75,20 +47,12 @@ final class AudioRecorder: NSObject, AudioRecording {
         watchdog = nil
         guard let recorder else { return 0 }
         self.recorder = nil
-        (recorder as? AVAudioRecorder)?.delegate = nil
-        // `currentTime` is only valid while recording, so it has to be read before stopping.
-        let time = recorder.currentTime
         recorder.stop()
-        return time > 0 ? time : Self.length(of: recorder.url)
+        return recorder.currentTime
     }
 
-    nonisolated static func length(of url: URL) -> TimeInterval {
-        guard let file = try? AVAudioFile(forReading: url) else { return 0 }
-        return Double(file.length) / file.processingFormat.sampleRate
-    }
-
-    /// Unplugging a microphone does not always reach the delegate, so also check that time moves forward.
-    private func watch(_ recorder: any AudioCapture) async {
+    /// Nothing tells when a microphone is unplugged, so check that it is there and that time moves forward.
+    private func watch(_ recorder: MicrophoneRecording) async {
         var lastTime: TimeInterval = -1
         var lastProgress = ContinuousClock.now
         while true {
@@ -105,41 +69,5 @@ final class AudioRecorder: NSObject, AudioRecording {
                 return
             }
         }
-    }
-
-    private func stoppedByItself(_ id: ObjectIdentifier) {
-        guard let recorder, ObjectIdentifier(recorder) == id else { return }
-        onUnexpectedStop?()
-    }
-}
-
-/// Audio on its way from a microphone into a file.
-private protocol AudioCapture: AnyObject {
-    var url: URL { get }
-    var currentTime: TimeInterval { get }
-    /// In decibels below the maximum.
-    var averagePower: Float { get }
-    var isRecording: Bool { get }
-    func stop()
-}
-
-extension MicrophoneRecording: AudioCapture {}
-
-extension AVAudioRecorder: AudioCapture {
-    fileprivate var averagePower: Float {
-        updateMeters()
-        return averagePower(forChannel: 0)
-    }
-}
-
-extension AudioRecorder: AVAudioRecorderDelegate {
-    nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
-        let id = ObjectIdentifier(recorder)
-        Task { @MainActor in stoppedByItself(id) }
-    }
-
-    nonisolated func audioRecorderEncodeErrorDidOccur(_ recorder: AVAudioRecorder, error: (any Error)?) {
-        let id = ObjectIdentifier(recorder)
-        Task { @MainActor in stoppedByItself(id) }
     }
 }

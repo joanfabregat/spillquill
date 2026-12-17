@@ -41,21 +41,14 @@ public struct MicrosoftTranscriber: Transcribing {
         try Task.checkCancellation()
         let key = try connection.usableKey()
         guard let address = await Self.address(from: endpoint()) else { throw TranscriptionError.invalidEndpoint }
-        _ = try VendorConnection.fileSize(of: url, limit: Self.maximumFileSize)
-
-        // Microsoft does not list the recorder's own format. The test of a new key sends a short WAV file.
-        let isWAV = url.pathExtension.lowercased() == "wav"
-        let audio = isWAV ? url : connection.temporaryFile("audio").appendingPathExtension("ogg")
-        defer { if !isWAV { try? FileManager.default.removeItem(at: audio) } }
-        if !isWAV { try OggOpusFile.convert(url, to: audio) }
-        let size = try VendorConnection.fileSize(of: audio, limit: Self.maximumFileSize)
+        let size = try VendorConnection.fileSize(of: url, limit: Self.maximumFileSize)
 
         var form = MultipartForm()
         form.audioField = "audio"
         form.fields.append(("definition", try Self.definition(options)))
         let (data, status) = try await connection.post(
             address, headers: ["Ocp-Apim-Subscription-Key": key, "Content-Type": form.contentType], audioSize: size
-        ) { try form.write(audioAt: audio, to: $0) }
+        ) { try form.write(audioAt: url, to: $0) }
 
         try VendorConnection.check(status)
         struct Answer: Decodable {

@@ -45,6 +45,14 @@ final class ParakeetModel {
 
     var isBusy: Bool { download != nil }
 
+    /// Like `isBusy`, for views: it follows the status, which they can observe.
+    var isWorking: Bool {
+        switch status {
+        case .downloading, .preparing: true
+        case .off, .ready, .failed: false
+        }
+    }
+
     func turnOn() {
         guard download == nil, status != .ready else { return }
         status = .downloading(0)

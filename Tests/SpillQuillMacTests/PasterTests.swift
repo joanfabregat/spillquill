@@ -1,3 +1,4 @@
+#if FullEdition
 import AppKit
 import Testing
 @testable import SpillQuillMac
@@ -151,3 +152,4 @@ final class PasterTests {
         #expect(pasteboard.types?.contains(Paster.concealedType) == false)
     }
 }
+#endif

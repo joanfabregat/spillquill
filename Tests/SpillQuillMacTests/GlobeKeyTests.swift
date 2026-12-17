@@ -1,3 +1,4 @@
+#if FullEdition
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
@@ -51,3 +52,4 @@ struct GlobeKeyTests {
         return GlobeKey.callback(proxy, type, event, Unmanaged.passUnretained(key).toOpaque()) != nil
     }
 }
+#endif

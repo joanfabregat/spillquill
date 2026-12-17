@@ -19,8 +19,8 @@ There is no SpillQuill account, server or subscription.
 ## Install
 
 1. Download the latest `.dmg` from [Releases](../../releases), open it and drag SpillQuill to Applications.
-2. Open SpillQuill and set up a service under **Transcription**.
-3. Allow the microphone, to record you, and Accessibility, to type the text for you.
+2. Open SpillQuill. It helps you set up a service and choose a dictation key.
+3. Allow the microphone, to record you, and Accessibility, to type the text for you and to use the Globe key.
 
 ## Updates
 
@@ -59,6 +59,8 @@ scripts/bundle.sh
 ```
 
 An app you build yourself does not look for updates.
+
+There is also an edition for the Mac App Store. It is sandboxed and does not use the Accessibility permission, so it puts the text on the clipboard instead of typing it, and has no Globe key. [More about it](docs/APP_STORE.md).
 
 ## Credits
 

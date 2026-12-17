@@ -35,7 +35,7 @@ final class CursorBubble {
             while !Task.isCancelled {
                 let frontApp = NSWorkspace.shared.frontmostApplication?.processIdentifier
                 // Not on the main thread: the other app may take its time to answer.
-                let cursor = await Task.detached { TextCursor.locate(frontApp: frontApp) }.value
+                let cursor = await Task.detached { Edition.locateCursor(frontApp: frontApp) }.value
                 guard !Task.isCancelled, let self else { return }
                 move(to: cursor)
                 try? await Task.sleep(for: .milliseconds(250))
@@ -70,7 +70,7 @@ final class CursorBubble {
     /// Just below the cursor, above it if there is no room, or at the bottom of the screen if the cursor is unknown.
     static func origin(near cursor: CGRect?, in area: CGRect) -> CGPoint {
         let gap = 6.0, margin = 4.0
-        guard let cursor else { return CGPoint(x: area.midX - size.width / 2, y: area.minY + 40) }
+        guard let cursor else { return CGPoint(x: area.midX - size.width / 2, y: area.minY + 16) }
         let x = min(max(cursor.midX - size.width / 2, area.minX + margin), area.maxX - size.width - margin)
         let below = cursor.minY - gap - size.height
         let above = min(cursor.maxY + gap, area.maxY - size.height - margin)

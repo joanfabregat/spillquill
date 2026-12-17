@@ -71,7 +71,7 @@ struct RecordingStoreTests {
     }
 
     private func record(in store: RecordingStore, createdAt: Date = Date()) throws -> Recording {
-        let made = try store.makeRecording()
+        let made = try store.makeRecording(.m4a)
         try Data("audio".utf8).write(to: made.url)
         try FileManager.default.setAttributes([.creationDate: createdAt], ofItemAtPath: made.url.path)
         return Recording(id: made.id, url: made.url, createdAt: createdAt)
@@ -80,7 +80,7 @@ struct RecordingStoreTests {
     @Test func reservesUniquePrivatePaths() throws {
         let store = RecordingStore(directory: directory)
         try FileManager.default.removeItem(at: directory)
-        let recordings = try (0..<50).map { _ in try store.makeRecording() }
+        let recordings = try (0..<50).map { _ in try store.makeRecording(.m4a) }
         #expect(Set(recordings.map(\.url)).count == 50)
         #expect(recordings.allSatisfy { $0.url.pathExtension == "m4a" })
         #expect(recordings.allSatisfy { !FileManager.default.fileExists(atPath: $0.url.path) })
@@ -93,7 +93,7 @@ struct RecordingStoreTests {
         let new = try record(in: store, createdAt: Date(timeIntervalSince1970: 2_000))
         let old = try record(in: store, createdAt: Date(timeIntervalSince1970: 1_000))
         for recording in [new, old, new, old] { store.keepForRetry(recording) }
-        store.keepForRetry(try store.makeRecording()) // Nothing was recorded.
+        store.keepForRetry(try store.makeRecording(.m4a)) // Nothing was recorded.
         #expect(store.pending == [new, old])
     }
 
@@ -141,7 +141,7 @@ struct RecordingStoreTests {
         let earlier = RecordingStore(directory: directory)
         let old = try record(in: earlier, createdAt: Date(timeIntervalSince1970: 1_000))
         let new = try record(in: earlier, createdAt: Date(timeIntervalSince1970: 2_000))
-        let empty = try earlier.makeRecording().url
+        let empty = try earlier.makeRecording(.m4a).url
         let foreign = ["notes.m4a", "\(UUID().uuidString).txt", "empty.m4a"].map { directory.appending(path: $0) }
         for url in [empty, foreign[2]] { try Data().write(to: url) }
         for url in foreign[..<2] { try Data("other".utf8).write(to: url) }

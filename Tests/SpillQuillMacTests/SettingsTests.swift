@@ -3,7 +3,7 @@ import Testing
 import SpillQuillCore
 @testable import SpillQuillMac
 
-private final class FakeKeyStore: APIKeyStoring, @unchecked Sendable {
+final class FakeKeyStore: APIKeyStoring, @unchecked Sendable {
     var key: String?
     func read() throws -> String? { key }
     func save(_ key: String) throws { self.key = key }
@@ -40,6 +40,28 @@ struct SettingsTests {
         model.remove()
         #expect(store.key == nil)
         #expect(!model.hasSavedKey)
+    }
+
+    @Test func asksBeforeSendingAnythingToANewService() async {
+        var tests = 0
+        let model = APIKeyModel(store: store, test: { _, _ in await MainActor.run { tests += 1 } })
+        await model.submit()
+        #expect(!model.asksToSend)
+        model.draft = "key"
+        await model.submit()
+        #expect(model.asksToSend)
+        #expect(tests == 0 && store.key == nil)
+
+        // What the Allow button does.
+        model.asksToSend = false
+        await model.testAndSave()
+        #expect(store.key == "key")
+
+        // The user already agreed, so a new key needs no second question.
+        model.draft = "new-key"
+        await model.submit()
+        #expect(!model.asksToSend)
+        #expect(store.key == "new-key")
     }
 
     @Test func microsoftNeedsARegion() async {
@@ -185,20 +207,5 @@ struct SettingsTests {
         let arranged = TagLayout.arrange(sizes, width: 100, spacing: 8)
         #expect(arranged.frames.map(\.origin) == [(0, 0), (48, 0), (0, 28), (0, 56)].map { CGPoint(x: $0.0, y: $0.1) })
         #expect(arranged.size == CGSize(width: 100, height: 76))
-    }
-
-    /// Writes silence with the recorder's settings, so no microphone is involved.
-    @Test func audioFormatIsSupportedAndSmall() throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).m4a")
-        defer { try? FileManager.default.removeItem(at: url) }
-        do {
-            let file = try AVAudioFile(forWriting: url, settings: AudioRecorder.format)
-            let frames = AVAudioFrameCount(file.processingFormat.sampleRate * 2)
-            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames))
-            buffer.frameLength = frames
-            try file.write(from: buffer)
-        }
-        #expect(abs(AudioRecorder.length(of: url) - 2) < 0.2)
-        #expect(AudioRecorder.length(of: URL(filePath: "/dev/null")) == 0)
     }
 }

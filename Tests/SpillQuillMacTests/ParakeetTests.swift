@@ -4,7 +4,7 @@ import Testing
 import SpillQuillCore
 @testable import SpillQuillMac
 
-private final class FakeModel: LocalModel {
+final class FakeModel: LocalModel {
     let folder = FileManager.default.temporaryDirectory.appending(path: "spillquill-no-such-folder")
     let isDownloaded = false
     let calls = Mutex<[String]>([])

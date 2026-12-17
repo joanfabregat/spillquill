@@ -1,3 +1,4 @@
+#if FullEdition
 import AppKit
 import ApplicationServices
 
@@ -99,3 +100,4 @@ struct SystemKeyboard: PasteKeyboard {
         return [down, up]
     }
 }
+#endif

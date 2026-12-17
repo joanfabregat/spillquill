@@ -6,7 +6,7 @@ Last changed on December 17, 2026.
 
 ## What SpillQuill handles, and where it goes
 
-**Your voice.** SpillQuill uses the microphone only while you dictate. What happens next depends on the service you choose under **Transcription**:
+**Your voice.** SpillQuill uses the microphone only while you dictate. What happens next depends on the engine you choose under **Engine**:
 
 - **Parakeet** turns your speech into text on your Mac. Nothing is sent.
 - **OpenAI**, **Microsoft** or **Google** receive the audio of each dictation, your languages and your vocabulary, over an encrypted connection and with your own key. SpillQuill asks for your permission before it uses one of them. The service handles this data under its own terms and your agreement with it: [OpenAI](https://openai.com/policies/privacy-policy/), [Microsoft](https://www.microsoft.com/privacy/privacystatement), [Google](https://ai.google.dev/gemini-api/terms). On Google's free plan, Google may use your recordings to improve its products.
@@ -35,7 +35,7 @@ To learn how many people use it, SpillQuill tells Joan Fabrégat's own [Umami](h
 ## Your choices
 
 - Delete the transcripts under **Privacy**, and the statistics under **Statistics**.
-- Stop sending audio to a service by choosing another one, or by removing its key under **Transcription**. To have data deleted that a service already received, ask that service.
+- Stop sending audio to a service by choosing another one, or by removing its key under **Engine**. To have data deleted that a service already received, ask that service.
 - Stop syncing under **General**, and counting launches under **Privacy**.
 
 ## Questions

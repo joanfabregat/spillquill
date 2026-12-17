@@ -19,7 +19,10 @@ struct LaunchCounterTests {
     }
 
     @Test func sendsOnlyTheVersion() async throws {
-        await makeCounter(version: "1.2.3").count()?.value
+        let counter = makeCounter(version: "1.2.3")
+        #expect(counter.isOn == Edition.countsLaunchesByDefault)
+        counter.set(true)
+        await counter.count()?.value
         let request = try #require(outbox.requests.withLock { $0 }.first)
         #expect(request.url == LaunchCounter.address)
         #expect(request.httpBody == nil)

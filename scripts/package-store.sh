@@ -1,0 +1,36 @@
+#!/bin/sh
+# Builds build/store/SpillQuill-<version>.pkg, to upload to App Store Connect.
+#   scripts/package-store.sh 0.1.0
+#   SPILLQUILL_SIGN_IDENTITY        an "Apple Distribution" certificate, or - for a trial run (default: -)
+#   SPILLQUILL_INSTALLER_IDENTITY   a "3rd Party Mac Developer Installer" certificate
+#   SPILLQUILL_PROFILE              the Mac App Store provisioning profile (.provisionprofile)
+#   SPILLQUILL_BUILD                the build number, higher than in any earlier upload
+set -eu
+cd "$(dirname "$0")/.."
+version="${1:?Usage: scripts/package-store.sh <version>}"
+# The store does not accept versions such as 0.1.0-beta.1.
+if ! printf '%s' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+    echo "The version must be three numbers, such as 0.1.0" >&2
+    exit 1
+fi
+identity="${SPILLQUILL_SIGN_IDENTITY:--}"
+if [ "$identity" != "-" ]; then
+    installer="${SPILLQUILL_INSTALLER_IDENTITY:?Set it to the installer certificate}"
+    : "${SPILLQUILL_PROFILE:?Set it to the provisioning profile}"
+    : "${SPILLQUILL_BUILD:?Set it to a build number}"
+fi
+out="build/store"
+app="$out/SpillQuill.app"
+package="$out/SpillQuill-$version.pkg"
+rm -rf "$out"
+mkdir -p "$out"
+
+SPILLQUILL_EDITION=store SPILLQUILL_VERSION="$version" SPILLQUILL_SIGN_IDENTITY="$identity" SPILLQUILL_APP="$app" \
+    scripts/bundle.sh
+if [ "$identity" = "-" ]; then
+    productbuild --component "$app" /Applications "$package"
+    echo "Built $package for a trial run: the store does not accept it."
+else
+    productbuild --sign "$installer" --component "$app" /Applications "$package"
+    echo "Built $package: signed for the store."
+fi

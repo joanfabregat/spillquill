@@ -47,6 +47,30 @@ extension Vendor {
     }
 }
 
+extension Vendor {
+    /// The share of words that came out right in SpillQuill's own test of December 2026, described in
+    /// docs/ACCURACY.md. Nil until a vendor has been tested.
+    public var measuredAccuracy: Double? {
+        switch self {
+        case .microsoft: 0.992
+        case .openAI: 0.959
+        case .parakeet: 0.944
+        case .google: nil
+        }
+    }
+
+    /// For example "99.2% accurate in our test".
+    public var accuracyText: String {
+        guard let measuredAccuracy else { return "Not tested yet" }
+        return "\(measuredAccuracy.formatted(.percent.precision(.fractionLength(1)))) accurate in our test"
+    }
+
+    /// The most accurate first, and the untested ones last.
+    public static func byAccuracy(_ vendors: [Vendor]) -> [Vendor] {
+        vendors.sorted { ($0.measuredAccuracy ?? -1) > ($1.measuredAccuracy ?? -1) }
+    }
+}
+
 /// Which vendors are set up, and which one is used.
 @MainActor
 @Observable
@@ -101,10 +125,15 @@ public final class VendorChoice {
 public final class ChosenVendorTranscriber: Transcribing {
     private let choice: VendorChoice
     private let transcribers: [Vendor: any Transcribing]
+    private let temporaryDirectory: URL
 
-    public init(choice: VendorChoice, transcribers: [Vendor: any Transcribing]) {
+    public init(
+        choice: VendorChoice, transcribers: [Vendor: any Transcribing],
+        temporaryDirectory: URL = FileManager.default.temporaryDirectory
+    ) {
         self.choice = choice
         self.transcribers = transcribers
+        self.temporaryDirectory = temporaryDirectory
     }
 
     public func transcribe(fileAt url: URL, options: TranscriptionOptions) async throws -> String {
@@ -112,7 +141,15 @@ public final class ChosenVendorTranscriber: Transcribing {
             throw TranscriptionError.missingAPIKey
         }
         do {
-            return try await transcriber.transcribe(fileAt: url, options: options)
+            guard RecordingFormat(of: url) != vendor.recordingFormat else {
+                return try await transcriber.transcribe(fileAt: url, options: options)
+            }
+            // Made for another vendor.
+            let converted = temporaryDirectory
+                .appending(path: "spillquill-audio-\(UUID().uuidString).\(vendor.recordingFormat.rawValue)")
+            defer { try? FileManager.default.removeItem(at: converted) }
+            try await Task.detached { try RecordingFile.convert(url, to: converted) }.value
+            return try await transcriber.transcribe(fileAt: converted, options: options)
         } catch let reason as TranscriptionError {
             throw VendorError(vendor: vendor, reason: reason)
         }

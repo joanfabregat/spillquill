@@ -16,6 +16,7 @@ struct MainView: View {
     let sync: SettingsSync?
     let updates: Updates?
     let launches: LaunchCounter
+    let icons: MenuBarIconChoice
     let selectVendor: @MainActor (Vendor) -> Void
     let fix: @MainActor (Problem.Remedy) -> Void
 
@@ -45,17 +46,15 @@ struct MainView: View {
 
     @ViewBuilder private var detail: some View {
         switch navigation.page ?? .transcripts {
-        case .transcripts: TranscriptsView(model: transcripts, shortcut: shortcut)
+        case .transcripts: TranscriptsView(model: transcripts, history: history, shortcut: shortcut)
         case .statistics: StatisticsView(model: statistics)
         case .general:
             GeneralSettings(
-                system: system, recorder: recorder, shortcut: shortcut, sync: sync, updates: updates, fix: fix
+                system: system, recorder: recorder, shortcut: shortcut, sync: sync, updates: updates,
+                icons: icons, fix: fix
             )
         case .vendors:
-            VendorSettings(
-                setup: vendors, select: selectVendor,
-                welcomeShortcut: navigation.showsWelcome ? shortcut.current.textInSentence : nil
-            )
+            VendorSettings(setup: vendors, select: selectVendor)
         case .languages: LanguageSettings(form: languages)
         case .vocabulary: VocabularySettings(form: vocabulary)
         case .replacements: ReplacementSettings(form: replacements)

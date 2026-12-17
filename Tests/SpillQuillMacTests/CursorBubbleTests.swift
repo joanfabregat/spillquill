@@ -33,6 +33,7 @@ struct CursorBubbleTests {
         #expect(area.contains(frame))
     }
 
+    #if FullEdition
     @Test func ignoresPositionsThatCannotBeRight() {
         #expect(TextCursor.isPlausible(CGRect(x: 10, y: 10, width: 0, height: 16)))
         #expect(!TextCursor.isPlausible(.zero))
@@ -61,4 +62,5 @@ struct CursorBubbleTests {
     func findsTheCursorFromItsNeighbors(text: String, location: Int, x: Double, y: Double) {
         #expect(cursor(in: text, at: location) == CGRect(x: x, y: y, width: 0, height: 10))
     }
+    #endif
 }

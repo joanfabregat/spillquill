@@ -1,4 +1,3 @@
-import ApplicationServices
 import Carbon.HIToolbox
 
 struct HotKeyHandlers: Sendable {
@@ -21,7 +20,7 @@ final class SystemHotKeys: HotKeyRegistering {
     private static let signature: OSType = 0x5350_494C // "SPIL"
 
     private var hotKeys: [UInt32: (reference: EventHotKeyRef, handlers: HotKeyHandlers)] = [:]
-    private var globeKey: (id: UInt32, key: GlobeKey)?
+    private var globeKey: (id: UInt32, stop: @MainActor () -> Void)?
     private var nextID: UInt32 = 1
     private var handler: EventHandlerRef?
 
@@ -29,10 +28,8 @@ final class SystemHotKeys: HotKeyRegistering {
         let id = nextID
         nextID += 1
         if shortcut == .globe {
-            guard AXIsProcessTrusted() else { throw ShortcutError.needsAccessibility }
-            let key = GlobeKey(handlers: handlers)
-            guard globeKey == nil, key.start() else { throw ShortcutError.unavailable }
-            globeKey = (id, key)
+            guard globeKey == nil else { throw ShortcutError.unavailable }
+            globeKey = (id, try Edition.watchGlobeKey(handlers))
             return id
         }
         try installHandler()
@@ -49,7 +46,7 @@ final class SystemHotKeys: HotKeyRegistering {
 
     func unregister(_ id: UInt32) {
         if let globeKey, globeKey.id == id {
-            globeKey.key.stop()
+            globeKey.stop()
             self.globeKey = nil
         }
         guard let hotKey = hotKeys.removeValue(forKey: id) else { return }

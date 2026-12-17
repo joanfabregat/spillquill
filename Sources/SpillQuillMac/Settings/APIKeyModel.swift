@@ -22,6 +22,8 @@ final class APIKeyModel: Identifiable {
     /// Only used with `RegionChoice.custom`.
     var customEndpoint = ""
     var asksToRemove = false
+    /// Whether to show what the service receives, and ask for permission to send it.
+    var asksToSend = false
     private(set) var hasSavedKey = false
     /// The Keychain could not be used, so nobody knows whether there is a key.
     private(set) var isUnreadable = false
@@ -66,6 +68,13 @@ final class APIKeyModel: Identifiable {
         !trimmedDraft.isEmpty && status != .testing && (!needsEndpoint || !trimmedEndpoint.isEmpty)
     }
 
+    /// Dictations only go to services with a saved key. So the first key of each one needs the user's permission.
+    func submit() async {
+        guard canSave else { return }
+        if hasSavedKey { await testAndSave() } else { asksToSend = true }
+    }
+
+    /// After the user agreed.
     func testAndSave() async {
         guard canSave else { return }
         let key = trimmedDraft

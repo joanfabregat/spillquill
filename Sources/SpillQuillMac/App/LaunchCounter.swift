@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Tells the developer's own Umami server that the app was opened, to learn how many people use it. It sends the
-/// version and nothing else. The user can turn it off.
+/// version and nothing else. The user decides.
 @MainActor
 @Observable
 final class LaunchCounter {
@@ -22,7 +22,7 @@ final class LaunchCounter {
         self.defaults = defaults
         self.version = version
         self.send = send
-        isOn = defaults.object(forKey: Self.defaultsKey) as? Bool ?? true
+        isOn = defaults.object(forKey: Self.defaultsKey) as? Bool ?? Edition.countsLaunchesByDefault
     }
 
     func set(_ isOn: Bool) {

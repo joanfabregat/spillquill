@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import SpillQuillCore
 import Testing
 @testable import SpillQuillMac
 
@@ -37,21 +38,23 @@ struct MicrophoneTests {
     }
 
     /// Prepares a real microphone without turning it on, then feeds it a tone on another thread, as macOS would.
-    @Test(.enabled(if: AVCaptureDevice.default(for: .audio) != nil))
-    func writesWhatTheMicrophoneSends() async throws {
+    @Test(.enabled(if: AVCaptureDevice.default(for: .audio) != nil), arguments: RecordingFormat.allCases)
+    func writesWhatTheMicrophoneSends(_ format: RecordingFormat) async throws {
         let microphone = try #require(SystemMicrophones().systemDefault)
-        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).m4a")
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).\(format.rawValue)")
         defer { try? FileManager.default.removeItem(at: url) }
-        let recording = try MicrophoneRecording(
-            url: url, settings: AudioRecorder.format, microphoneID: microphone.id
-        )
+        let recording = try MicrophoneRecording(url: url, microphoneID: microphone.id)
+        let rate = format == .m4a ? 24_000 : 16_000
         #expect(recording.isRecording)
         #expect(recording.currentTime == 0)
 
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             Thread {
                 for buffer in 0..<40 {
-                    let samples = (0..<1200).map { 0.5 * sin(Float(buffer * 1200 + $0) * 2 * .pi * 440 / 24_000) }
+                    let count = rate / 20
+                    let samples = (0..<count).map {
+                        0.5 * sin(Float(buffer * count + $0) * 2 * .pi * 440 / Float(rate))
+                    }
                     samples.withUnsafeBufferPointer { recording.write($0) }
                 }
                 continuation.resume()
@@ -62,6 +65,6 @@ struct MicrophoneTests {
         #expect(abs(recording.averagePower + 9) < 0.5)
 
         recording.stop()
-        #expect(abs(AudioRecorder.length(of: url) - 2) < 0.2)
+        #expect(abs(RecordingFile.length(of: url) - 2) < 0.1)
     }
 }

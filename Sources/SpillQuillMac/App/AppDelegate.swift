@@ -5,9 +5,11 @@ import SpillQuillCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: DictationController?
-    private var paster: Paster?
+    private var output: (any TextOutput)?
     private var statusItem: StatusItemController?
     private var mainWindow: MainWindow?
+    /// Only while it is open.
+    private var setupWindow: SetupWindow?
     private var shortcut: GlobalShortcut?
     private var sync: SettingsSync?
     private var updates: Updates?
@@ -46,11 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         controller?.prepareToQuit()
-        paster?.restoreNow()
+        output?.restoreNow()
     }
 
     private func openMainWindow() {
-        mainWindow?.show()
+        if let setupWindow { setupWindow.show() } else { mainWindow?.show() }
     }
 
     @objc private func openSettings() {
@@ -60,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The Globe key only starts working once Accessibility is allowed, which happens outside the app.
     private func permissionsMayHaveChanged() {
         mainWindow?.refresh()
+        setupWindow?.refresh()
         shortcut?.activate()
         if shortcut?.errorMessage == nil { controller?.clearProblem(fixedBy: .shortcutSettings) }
     }
@@ -83,9 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hotKeys = SystemHotKeys()
         let shortcut = GlobalShortcut(defaults: .standard, hotKeys: hotKeys)
         let microphone = MicrophoneChoice(defaults: .standard, microphones: SystemMicrophones())
-        let paster = Paster(pasteboard: .general, keyboard: SystemKeyboard())
+        let output = Edition.makeOutput()
         let controller = DictationController(services: .init(
-            canTranscribe: { vendors.current != nil },
+            recordingFormat: { vendors.current?.recordingFormat },
             microphone: SystemMicrophone(),
             recorder: AudioRecorder(microphone: microphone),
             recordings: recordings,
@@ -94,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 settings: settings, history: history, recordings: recordings, usage: usage,
                 vendor: { vendors.current }
             ),
-            output: paster,
+            output: output,
             cancelKey: EscapeKey(hotKeys: hotKeys),
             beep: { NSSound.beep() }
         ))
@@ -127,26 +130,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         let relaunchGate = RelaunchGate(isDictating: { [weak controller] in (controller?.state ?? .idle) != .idle })
-        let updates = SparkleUpdater.makeUpdates(gate: relaunchGate)
+        let updates = Edition.makeUpdates(gate: relaunchGate)
+        let vendorSetup = VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet)
         let launches = LaunchCounter()
+        let icons = MenuBarIconChoice()
         let mainWindow = MainWindow(
             settings: settings, history: history, usage: usage,
             transcripts: TranscriptsModel(
                 history: history, recordings: recordings,
-                copy: { paster.copy($0) },
+                copy: { output.copy($0) },
                 retry: { [weak controller] in controller?.retry($0) },
                 discard: { [weak self] in self?.confirmDiscard($0) }
             ),
             shortcut: shortcut,
-            vendors: VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet),
-            sync: sync, updates: updates, launches: launches, selectVendor: select,
+            vendors: vendorSetup,
+            sync: sync, updates: updates, launches: launches, icons: icons,
+            selectVendor: select,
             fix: { [weak self] in self?.fix($0) }
         )
         let statusMenu = StatusMenu(
             controller: controller, history: history, recordings: recordings, shortcut: shortcut,
             microphone: microphone, vendors: vendors, updates: updates,
             actions: .init(
-                copy: { paster.copy($0) },
+                copy: { output.copy($0) },
                 selectVendor: select,
                 discard: { [weak self] in self?.confirmDiscard($0) },
                 fix: { [weak self] in self?.fix($0) },
@@ -154,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 quit: { NSApp.terminate(nil) }
             )
         )
-        let statusItem = StatusItemController(controller: controller, statusMenu: statusMenu)
+        let statusItem = StatusItemController(controller: controller, statusMenu: statusMenu, icons: icons)
 
         controller.onChange = { [weak self] in
             self?.statusItem?.update()
@@ -172,13 +178,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             press: { gesture.press() }, release: { gesture.release() }, interrupt: { gesture.interrupt() }
         )
         self.shortcut = shortcut
-        permissionObserver = DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                // The notification comes slightly before the new permission takes effect.
-                try? await Task.sleep(for: .milliseconds(500))
-                self?.permissionsMayHaveChanged()
+        if Edition.usesAccessibility {
+            permissionObserver = DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    // The notification comes slightly before the new permission takes effect.
+                    try? await Task.sleep(for: .milliseconds(500))
+                    self?.permissionsMayHaveChanged()
+                }
             }
         }
         sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -187,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { controller?.macWillSleep() }
         }
         self.controller = controller
-        self.paster = paster
+        self.output = output
         self.statusItem = statusItem
         self.mainWindow = mainWindow
         self.sync = sync
@@ -201,10 +209,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         sync?.start()
         updates?.start()
-        launches.count()
         shortcut.activate()
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
-        if vendors.ready.isEmpty { mainWindow.showWelcome() }
+        if vendors.ready.isEmpty {
+            let setupWindow = SetupWindow(
+                vendors: vendorSetup, shortcut: shortcut, launches: launches, selectVendor: select,
+                fix: { [weak self] in self?.fix($0) }, onClose: { [weak self] in
+                    // Not before: the setup is where the user can say no.
+                    launches.count()
+                    // Later, because the window is still busy closing.
+                    Task { self?.setupWindow = nil }
+                }
+            )
+            self.setupWindow = setupWindow
+            setupWindow.show()
+        } else {
+            launches.count()
+        }
 
         if vendors.current == .parakeet { parakeet?.selectionChanged() }
         if let vendor = vendors.current, let keyStore = keyStores[vendor] {
@@ -250,11 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .vendorSettings: mainWindow?.show(.vendors)
         case .shortcutSettings: mainWindow?.show(.general)
         case .microphonePermission: SystemSettings.openMicrophone()
-        case .accessibilityPermission:
-            // The request is what adds the app to the list. The system's own question may not appear a second
-            // time, so open the list as well.
-            SystemKeyboard.requestPermission()
-            SystemSettings.openAccessibility()
+        case .accessibilityPermission: Edition.requestAccessibility()
         }
     }
 

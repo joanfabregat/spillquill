@@ -1,4 +1,3 @@
-import AVFoundation
 import Foundation
 import Observation
 
@@ -83,11 +82,5 @@ public final class UsageStore {
             count += 1
         }
         return count
-    }
-
-    /// Zero for a file that cannot be read.
-    static func seconds(ofAudioAt url: URL) -> Double {
-        guard let file = try? AVAudioFile(forReading: url), file.fileFormat.sampleRate > 0 else { return 0 }
-        return Double(file.length) / file.fileFormat.sampleRate
     }
 }
