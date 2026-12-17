@@ -1,6 +1,7 @@
 name: Release
 
-# Publish a GitHub release for a signed tag such as v0.1.0-beta.1. This adds the signed app to it.
+# Publish a GitHub release for a signed tag such as v0.1.0-beta.1. This adds the signed app to it, and then tells
+# installed copies about the new version.
 # See docs/RELEASING.md.
 on:
   release:
@@ -8,6 +9,9 @@ on:
 
 permissions:
   contents: read
+
+# Two releases at once could each publish a list of versions without the other.
+concurrency: release
 
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -31,6 +35,15 @@ jobs:
             exit 1
           fi
           echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Check that the keys for updates are set
+        env:
+          HAS_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
+          PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+        run: |
+          if [ "$HAS_PRIVATE_KEY" != true ] || [ -z "$PUBLIC_KEY" ]; then
+            echo "Set SPARKLE_PRIVATE_KEY and SPARKLE_PUBLIC_KEY first. See docs/RELEASING.md." >&2
+            exit 1
+          fi
       - run: scripts/test.sh
       - name: Sign, notarize and package
         env:
@@ -41,6 +54,7 @@ jobs:
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
           PROVISIONING_PROFILE: ${{ secrets.PROVISIONING_PROFILE }}
           SPILLQUILL_BUILD: ${{ github.run_number }}
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
         run: |
           umask 077
           keychain="$RUNNER_TEMP/signing.keychain-db"
@@ -63,7 +77,35 @@ jobs:
           [ -n "$SPILLQUILL_SIGN_IDENTITY" ] || { echo "No Developer ID Application certificate" >&2; exit 1; }
           export SPILLQUILL_SIGN_IDENTITY
           scripts/package.sh "$VERSION"
+      - name: Write the list of versions for installed copies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          scripts/appcast.sh "$VERSION" "$RUNNER_TEMP/notes.md"
+      # Only stored here. The next job publishes it, once the download exists.
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: build/appcast
+          retention-days: 7
+      # Last, so that the whole job can run again if anything fails.
       - name: Add the app to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" "build/release/SpillQuill-$VERSION.dmg" --repo "$GITHUB_REPOSITORY"
+
+  # Has no access to the signing secrets.
+  announce:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -7,6 +7,7 @@
 #   SPILLQUILL_VERSION, SPILLQUILL_BUILD   replace the version and build number in Info.plist
 #   SPILLQUILL_PROFILE                     a Developer ID provisioning profile from Apple, which allows iCloud. Without it,
 #                                          the app does not offer to sync
+#   SPARKLE_PUBLIC_KEY                     the key that verifies updates. Without it, the app does not update itself
 #   SPILLQUILL_APP                         where to put the app (default: build/SpillQuill.app)
 set -eu
 cd "$(dirname "$0")/.."
@@ -14,7 +15,8 @@ cd "$(dirname "$0")/.."
 # that were built with the SDK of macOS 26 or later. So record the real one.
 sdk="$(xcrun --sdk macosx --show-sdk-version)"
 swift build -c release --product SpillQuillMac \
-    -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$sdk"
+    -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$sdk" \
+    -Xlinker -rpath -Xlinker @executable_path/../Frameworks
 bin="$(swift build -c release --show-bin-path)"
 app="${SPILLQUILL_APP:-build/SpillQuill.app}"
 rm -rf "$app"
@@ -24,10 +26,27 @@ cp macos/Info.plist "$app/Contents/Info.plist"
 cp macos/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 plutil -replace CFBundleShortVersionString -string "${SPILLQUILL_VERSION:-0.0.0-dev}" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "${SPILLQUILL_BUILD:-1}" "$app/Contents/Info.plist"
+if [ -n "${SPARKLE_PUBLIC_KEY:-}" ]; then
+    plist="$app/Contents/Info.plist"
+    plutil -insert SUPublicEDKey -string "$SPARKLE_PUBLIC_KEY" "$plist"
+    plutil -insert SUFeedURL -string https://joanfabregat.github.io/spillquill/appcast.xml "$plist"
+    # The app decides when to look for updates, and the user when to install them.
+    plutil -insert SUEnableAutomaticChecks -bool false "$plist"
+    plutil -insert SUAllowsAutomaticUpdates -bool false "$plist"
+fi
+# The app cannot start without Sparkle, with or without a key. The app is only for Apple silicon and has no
+# sandbox, so it needs no Intel code and no XPC services. The other folders are for building only.
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+mkdir -p "$app/Contents/Frameworks"
+ditto --arch arm64 "$bin/Sparkle.framework" "$sparkle"
+for part in XPCServices Headers PrivateHeaders Modules; do
+    rm -rf "$sparkle/$part" "$sparkle/Versions/B/$part"
+done
 # The licenses of the code that is built into the app ask for this.
-licenses="$app/Contents/Resources/Licenses/FluidAudio"
-mkdir -p "$licenses"
-cp -R .build/checkouts/FluidAudio/LICENSE .build/checkouts/FluidAudio/ThirdPartyLicenses "$licenses"
+licenses="$app/Contents/Resources/Licenses"
+mkdir -p "$licenses/FluidAudio" "$licenses/Sparkle"
+cp -R .build/checkouts/FluidAudio/LICENSE .build/checkouts/FluidAudio/ThirdPartyLicenses "$licenses/FluidAudio"
+cp .build/checkouts/Sparkle/LICENSE "$licenses/Sparkle"
 chmod -R u+w "$licenses"
 local_identity="SpillQuill Local Signing"
 security find-identity -p codesigning | grep -q "\"$local_identity\"" || local_identity="-"
@@ -48,10 +67,18 @@ if [ -n "${SPILLQUILL_PROFILE:-}" ]; then
     done
     cp "$SPILLQUILL_PROFILE" "$app/Contents/embedded.provisionprofile"
 fi
-if [ "$identity" = "-" ]; then
-    codesign --force --sign - "$app"
-else
-    codesign --force --timestamp --sign "$identity" --options runtime --entitlements "$entitlements" "$app"
+options="--timestamp --options runtime"
+[ "$identity" != "-" ] || options=""
+# Sign the inner code first, because each signature covers what is inside.
+for code in "$sparkle/Versions/B/Autoupdate" "$sparkle/Versions/B/Updater.app" "$sparkle"; do
+    codesign --force --sign "$identity" $options "$code"
+done
+# With the hardened runtime, macOS only loads frameworks from the same Apple developer team as the app. A
+# self-signed certificate has no team, so there the app has to go without, or it would not start.
+if codesign --display --verbose "$sparkle" 2>&1 | grep -q "^TeamIdentifier=not set"; then
+    options="${options%--options runtime}"
 fi
-codesign --verify --strict "$app"
+[ "$identity" = "-" ] || options="$options --entitlements $entitlements"
+codesign --force --sign "$identity" $options "$app"
+codesign --verify --deep --strict "$app"
 echo "Built $app"

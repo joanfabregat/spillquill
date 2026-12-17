@@ -10,12 +10,17 @@ let package = Package(
     dependencies: [
         // Runs Parakeet. Without traits, its text-to-speech and speaker recognition are left out.
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: []),
+        // Installs updates. Only Update/SparkleUpdater.swift uses it.
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
     ],
     targets: [
         .target(name: "SpillQuillCore"),
         .executableTarget(
             name: "SpillQuillMac",
-            dependencies: ["SpillQuillCore", .product(name: "FluidAudio", package: "FluidAudio")]
+            dependencies: [
+                "SpillQuillCore", .product(name: "FluidAudio", package: "FluidAudio"),
+                .product(name: "Sparkle", package: "Sparkle"),
+            ]
         ),
         .testTarget(name: "SpillQuillCoreTests", dependencies: ["SpillQuillCore"]),
         .testTarget(name: "SpillQuillMacTests", dependencies: ["SpillQuillMac", "SpillQuillCore"]),

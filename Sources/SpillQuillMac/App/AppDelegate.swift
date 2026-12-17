@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainWindow: MainWindow?
     private var shortcut: GlobalShortcut?
     private var sync: SettingsSync?
+    private var updates: Updates?
+    private var relaunchGate: RelaunchGate?
     private var sleepObserver: (any NSObjectProtocol)?
     private var permissionObserver: (any NSObjectProtocol)?
     private var activity: (any NSObjectProtocol)?
@@ -35,6 +37,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         openMainWindow()
         return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let mayQuit = relaunchGate?.allowsQuitting { NSApp.terminate(nil) } ?? true
+        return mayQuit ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -119,6 +126,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             )
         }
+        let relaunchGate = RelaunchGate(isDictating: { [weak controller] in (controller?.state ?? .idle) != .idle })
+        let updates = SparkleUpdater.makeUpdates(gate: relaunchGate)
         let mainWindow = MainWindow(
             settings: settings, history: history, usage: usage,
             transcripts: TranscriptsModel(
@@ -127,13 +136,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 retry: { [weak controller] in controller?.retry($0) },
                 discard: { [weak self] in self?.confirmDiscard($0) }
             ),
-            shortcut: shortcut, vendors: VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet),
-            sync: sync, selectVendor: select,
+            shortcut: shortcut,
+            vendors: VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet),
+            sync: sync, updates: updates, selectVendor: select,
             fix: { [weak self] in self?.fix($0) }
         )
         let statusMenu = StatusMenu(
             controller: controller, history: history, recordings: recordings, shortcut: shortcut,
-            microphone: microphone, vendors: vendors,
+            microphone: microphone, vendors: vendors, updates: updates,
             actions: .init(
                 copy: { paster.copy($0) },
                 selectVendor: select,
@@ -148,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onChange = { [weak self] in
             self?.statusItem?.update()
             self?.updateActivity()
+            self?.relaunchGate?.dictationChanged()
         }
         controller.onActionableProblem = { [weak self] in self?.explain($0) }
         let gesture = PressGesture(actions: .init(
@@ -179,6 +190,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusItem = statusItem
         self.mainWindow = mainWindow
         self.sync = sync
+        self.updates = updates
+        self.relaunchGate = relaunchGate
 
         controller.discardExpiredRecordings()
         cleanup = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak controller] _ in
@@ -186,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         sync?.start()
+        updates?.start()
         shortcut.activate()
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
         if vendors.ready.isEmpty { mainWindow.showWelcome() }

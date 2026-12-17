@@ -7,6 +7,7 @@ struct GeneralSettings: View {
     let recorder: ShortcutRecorder
     let shortcut: GlobalShortcut
     let sync: SettingsSync?
+    let updates: Updates?
     let fix: @MainActor (Problem.Remedy) -> Void
 
     var body: some View {
@@ -37,6 +38,7 @@ struct GeneralSettings: View {
                 ErrorText(message: system.loginItemError)
             }
             if let sync { SyncSettings(sync: sync) }
+            if let updates { UpdateSettings(updates: updates) }
             Section("Permissions") {
                 permission(
                     "Microphone", note: "To record while you dictate.", isAllowed: system.microphone == .allowed

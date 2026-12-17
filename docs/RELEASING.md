@@ -1,6 +1,6 @@
 # Releasing
 
-Publishing a GitHub release builds the app, signs it, has Apple notarize it, and adds the `.dmg` to the release.
+Publishing a GitHub release builds the app, signs it, has Apple notarize it, and adds the `.dmg` to the release. Then it publishes the list of versions in which installed copies look for updates, at <https://joanfabregat.github.io/spillquill/appcast.xml>.
 
 ## Set up once
 
@@ -31,14 +31,60 @@ Syncing settings needs a provisioning profile, in which Apple allows the app to 
 
 Make a new profile when the certificate changes. The profile contains your team ID, so keep it out of the repository.
 
+### The key for updates
+
+Updates are signed with a key of their own, apart from Apple's. Installed copies use it to check that an update comes from you. Create it in Terminal, in this folder. macOS may ask you to allow access to your Keychain.
+
+1. Create the key. The private part goes into your login Keychain. The account name keeps it apart from the keys of other apps.
+
+   ```bash
+   swift package resolve
+   keys=.build/artifacts/sparkle/Sparkle/bin/generate_keys
+   $keys --account spillquill
+   ```
+
+2. Give GitHub both parts. The public part is not a secret, so it is a variable, next to the secret that it belongs to.
+
+   ```bash
+   gh variable set SPARKLE_PUBLIC_KEY --env release --body "$($keys --account spillquill -p)"
+   folder="$(mktemp -d)"
+   $keys --account spillquill -x "$folder/spillquill-updates.key"
+   gh secret set SPARKLE_PRIVATE_KEY --env release < "$folder/spillquill-updates.key"
+   ```
+
+3. Back it up: run `open "$folder"` and add the file to your password manager. GitHub never shows the secret again.
+4. Delete the exported file:
+
+   ```bash
+   rm -r "$folder"
+   ```
+
+If the key is ever lost, make a new one and keep the same Apple certificate for that release. Installed copies accept a new key only if the app is still signed by the same Apple team. If both change at once, everyone has to install the app by hand.
+
+### The page with the list of versions
+
+1. In the repository's settings, under "Pages", choose "GitHub Actions" as the source.
+2. Under "Environments", open `github-pages`. Under "Deployment branches and tags", add a rule for tags that match `v*`, and remove the one for `main`.
+
 ## Each release
 
 1. Check that the tests pass on `main`.
 2. Create and push a signed tag, such as `v0.1.0-beta.1` or `v0.1.0`.
 3. Publish a GitHub release for it with the list of changes. Mark betas as pre-releases.
 4. Wait for the Release workflow, then install the `.dmg` on a Mac and dictate once.
+5. Open the previous version on a Mac, choose "Check for Updates" under General, and install the update.
 
-If the workflow fails, fix the cause and run it again from the Actions page. The release has no download until then.
+The list of changes is shown to people before they update. It is read when the workflow runs, so later edits do not reach them.
+
+If the `package` job fails, fix the cause and run it again from the Actions page. The release has no download until then. If only the `announce` job fails, run just that job again within a week. Until then, the download is there, but nobody is offered the update.
+
+### Betas and stable versions
+
+The list has two entries at most: the newest stable version and the newest beta. Betas are offered only to people who use a beta. A stable version is offered to everyone, so it also moves beta users to stable.
+
+Which version is newer depends on the order in which they are released, not on the version number. So once there is a 0.2.0 beta, do not release 0.1.1: it would replace the beta for the people who use it.
+
+To withdraw a version, release a newer one. Deleting the release only breaks the download.
 
 ## Try the packaging locally
 
@@ -46,4 +92,4 @@ If the workflow fails, fix the cause and run it again from the Actions page. The
 scripts/package.sh 0.1.0-beta.1
 ```
 
-Without a certificate this only checks that the image can be built. Without `SPILLQUILL_PROFILE`, which is the normal case on your own Mac, the app does not offer to sync.
+Without a certificate this only checks that the image can be built. Without `SPARKLE_PUBLIC_KEY` and `SPILLQUILL_PROFILE`, which is the normal case on your own Mac, the app shows nothing about updates or iCloud.

@@ -14,6 +14,7 @@ struct MainView: View {
     let shortcut: GlobalShortcut
     let vendors: VendorSetup
     let sync: SettingsSync?
+    let updates: Updates?
     let selectVendor: @MainActor (Vendor) -> Void
     let fix: @MainActor (Problem.Remedy) -> Void
 
@@ -46,7 +47,9 @@ struct MainView: View {
         case .transcripts: TranscriptsView(model: transcripts, shortcut: shortcut)
         case .statistics: StatisticsView(model: statistics)
         case .general:
-            GeneralSettings(system: system, recorder: recorder, shortcut: shortcut, sync: sync, fix: fix)
+            GeneralSettings(
+                system: system, recorder: recorder, shortcut: shortcut, sync: sync, updates: updates, fix: fix
+            )
         case .vendors:
             VendorSettings(
                 setup: vendors, select: selectVendor,

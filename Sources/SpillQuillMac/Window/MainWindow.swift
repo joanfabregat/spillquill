@@ -53,7 +53,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
     init(
         settings: AppSettings, history: HistoryStore, usage: UsageStore, transcripts: TranscriptsModel,
-        shortcut: GlobalShortcut, vendors: VendorSetup, sync: SettingsSync?,
+        shortcut: GlobalShortcut, vendors: VendorSetup, sync: SettingsSync?, updates: Updates?,
         selectVendor: @escaping @MainActor (Vendor) -> Void, fix: @escaping @MainActor (Problem.Remedy) -> Void
     ) {
         shortcutRecorder = ShortcutRecorder(shortcut: shortcut)
@@ -62,7 +62,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
             system: system, recorder: shortcutRecorder,
             languages: LanguagesForm(settings: settings), vocabulary: VocabularyForm(settings: settings),
             replacements: ReplacementsForm(settings: settings), history: HistoryForm(history: history),
-            shortcut: shortcut, vendors: vendors, sync: sync, selectVendor: selectVendor, fix: fix
+            shortcut: shortcut, vendors: vendors, sync: sync, updates: updates,
+            selectVendor: selectVendor, fix: fix
         )
         let hosting = NSHostingController(rootView: view)
         hosting.sceneBridgingOptions = [.title, .toolbars]
