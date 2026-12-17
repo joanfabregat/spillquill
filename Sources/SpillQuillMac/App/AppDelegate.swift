@@ -128,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let relaunchGate = RelaunchGate(isDictating: { [weak controller] in (controller?.state ?? .idle) != .idle })
         let updates = SparkleUpdater.makeUpdates(gate: relaunchGate)
+        let launches = LaunchCounter()
         let mainWindow = MainWindow(
             settings: settings, history: history, usage: usage,
             transcripts: TranscriptsModel(
@@ -138,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ),
             shortcut: shortcut,
             vendors: VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet),
-            sync: sync, updates: updates, selectVendor: select,
+            sync: sync, updates: updates, launches: launches, selectVendor: select,
             fix: { [weak self] in self?.fix($0) }
         )
         let statusMenu = StatusMenu(
@@ -200,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         sync?.start()
         updates?.start()
+        launches.count()
         shortcut.activate()
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
         if vendors.ready.isEmpty { mainWindow.showWelcome() }

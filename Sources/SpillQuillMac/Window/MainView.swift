@@ -15,6 +15,7 @@ struct MainView: View {
     let vendors: VendorSetup
     let sync: SettingsSync?
     let updates: Updates?
+    let launches: LaunchCounter
     let selectVendor: @MainActor (Vendor) -> Void
     let fix: @MainActor (Problem.Remedy) -> Void
 
@@ -59,7 +60,8 @@ struct MainView: View {
         case .vocabulary: VocabularySettings(form: vocabulary)
         case .replacements: ReplacementSettings(form: replacements)
         case .privacy: PrivacySettings(
-                form: history, vendor: vendors.choice.current, usesICloud: sync?.isOn ?? false
+                form: history, vendor: vendors.choice.current, usesICloud: sync?.isOn ?? false,
+                launches: launches
             )
         }
     }

@@ -54,7 +54,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
     init(
         settings: AppSettings, history: HistoryStore, usage: UsageStore, transcripts: TranscriptsModel,
         shortcut: GlobalShortcut, vendors: VendorSetup, sync: SettingsSync?, updates: Updates?,
-        selectVendor: @escaping @MainActor (Vendor) -> Void, fix: @escaping @MainActor (Problem.Remedy) -> Void
+        launches: LaunchCounter, selectVendor: @escaping @MainActor (Vendor) -> Void,
+        fix: @escaping @MainActor (Problem.Remedy) -> Void
     ) {
         shortcutRecorder = ShortcutRecorder(shortcut: shortcut)
         let view = MainView(
@@ -62,7 +63,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
             system: system, recorder: shortcutRecorder,
             languages: LanguagesForm(settings: settings), vocabulary: VocabularyForm(settings: settings),
             replacements: ReplacementsForm(settings: settings), history: HistoryForm(history: history),
-            shortcut: shortcut, vendors: vendors, sync: sync, updates: updates,
+            shortcut: shortcut, vendors: vendors, sync: sync, updates: updates, launches: launches,
             selectVendor: selectVendor, fix: fix
         )
         let hosting = NSHostingController(rootView: view)

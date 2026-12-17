@@ -5,22 +5,28 @@ struct PrivacySettings: View {
     @Bindable var form: HistoryForm
     let vendor: Vendor?
     let usesICloud: Bool
+    let launches: LaunchCounter
 
     var body: some View {
         Form {
             Section("What leaves your Mac") {
                 if vendor == .parakeet {
-                    Text((usesICloud ? "" : "Nothing. ") + "Parakeet transcribes your dictations on this Mac. Only its download comes from the "
-                        + "internet.")
+                    Text("Not your dictations: Parakeet transcribes them on this Mac. Only its download comes from "
+                        + "the internet.")
                 } else {
                     Text("When you stop a dictation, its audio, your languages and your vocabulary are sent to "
                         + "\(vendor?.name ?? "the service you choose") with your own key"
-                        + (usesICloud ? "." : ", and nothing is sent anywhere else."))
+                        + (usesICloud ? "." : ". They are sent nowhere else."))
                 }
                 if usesICloud {
                     Text("Your vocabulary, replacements and languages are also kept in your own iCloud account, to "
                         + "sync them. You can turn that off under General.")
                 }
+                Toggle("Count when SpillQuill opens", isOn: Binding(
+                    get: { launches.isOn }, set: { launches.set($0) }
+                ))
+                NoteText("Tells the developer’s own server which version was opened, to learn how many people use it. "
+                    + "Like any server, it sees your IP address. It gets nothing that you say, write or set.")
             }
             Section("History") {
                 Text("The latest \(HistoryStore.limit) transcripts are kept on this Mac. Audio is deleted once it is "
