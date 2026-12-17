@@ -66,6 +66,13 @@ public final class AppSettings {
         defaults.set(vocabulary, forKey: Key.vocabulary)
     }
 
+    /// Puts a removed term back where it was. Does nothing if it has been added again since.
+    public func restoreTerm(_ term: String, at index: Int) {
+        guard !vocabulary.contains(term) else { return }
+        vocabulary.insert(term, at: min(index, vocabulary.count))
+        defaults.set(vocabulary, forKey: Key.vocabulary)
+    }
+
     /// Throws `SettingsError.emptyReplacement` if `heard` is blank. `wanted` may be empty.
     /// Updates the entry with the same id, or adds it.
     public func saveReplacement(_ replacement: Replacement) throws {
@@ -84,6 +91,14 @@ public final class AppSettings {
     public func removeReplacement(id: Replacement.ID) {
         // Encoding plain strings and UUIDs cannot fail.
         try? store(replacements.filter { $0.id != id })
+    }
+
+    /// Puts a removed replacement back where it was.
+    public func restoreReplacement(_ replacement: Replacement, at index: Int) {
+        guard !replacements.contains(where: { $0.id == replacement.id }) else { return }
+        var updated = replacements
+        updated.insert(replacement, at: min(index, updated.count))
+        try? store(updated)
     }
 
     public var transcriptionOptions: TranscriptionOptions {

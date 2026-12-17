@@ -3,12 +3,15 @@ import SpillQuillCore
 
 struct ReplacementSettings: View {
     @Bindable var form: ReplacementsForm
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         Form {
             Section(form.isEditing ? "Edit replacement" : "New replacement") {
-                TextField("Heard", text: $form.draft.heard, prompt: Text("What comes back wrong")).onSubmit(form.save)
-                TextField("Wanted", text: $form.draft.wanted, prompt: Text("What you want instead")).onSubmit(form.save)
+                TextField("Heard", text: $form.draft.heard, prompt: Text("What comes back wrong"))
+                    .focused($isTyping).onSubmit(form.save)
+                TextField("Wanted", text: $form.draft.wanted, prompt: Text("What you want instead"))
+                    .focused($isTyping).onSubmit(form.save)
                 HStack {
                     Spacer()
                     if form.isEditing { Button("Cancel", action: form.reset) }
@@ -32,5 +35,6 @@ struct ReplacementSettings: View {
             }
         }
         .formStyle(.grouped)
+        .undoesRemovals(form.removals, isTyping: $isTyping, name: \.heard, restore: form.restore)
     }
 }

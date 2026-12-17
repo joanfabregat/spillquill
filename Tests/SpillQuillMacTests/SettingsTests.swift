@@ -115,6 +115,76 @@ struct SettingsTests {
         #expect(!form.isEditing)
         #expect(form.draft.heard.isEmpty)
         #expect(settings.replacements.isEmpty)
+        form.restore(try #require(form.removals.all.last))
+        #expect(settings.replacements == [saved])
+        #expect(form.removals.all.isEmpty)
+    }
+
+    @Test func addsAListOfTerms() {
+        let form = VocabularyForm(settings: AppSettings(defaults: storage.defaults))
+        form.term = "Juniper"
+        form.add()
+        form.term = " Helm, argo;Grafana ,, Helm, juniper"
+        form.add()
+        #expect(Set(form.terms) == ["Helm", "argo", "Grafana", "Juniper"])
+        #expect(form.terms.count == 4)
+        #expect(form.term.isEmpty)
+        #expect(form.errorMessage == nil)
+    }
+
+    @Test func addsAPastedListAtOnce() {
+        let form = VocabularyForm(settings: AppSettings(defaults: storage.defaults))
+        form.term = "Helm, Argo"
+        form.termChanged()
+        #expect(form.terms.isEmpty)
+        form.term = "Helm\r\nArgo\n"
+        form.termChanged()
+        #expect(form.terms == ["Helm", "Argo"])
+        #expect(form.recent == ["Helm", "Argo"])
+    }
+
+    @Test func keepsRefusedTermsInTheField() {
+        let form = VocabularyForm(settings: AppSettings(defaults: storage.defaults))
+        form.term = "Helm, a<b, Argo"
+        form.add()
+        form.termChanged()
+        #expect(form.terms == ["Helm", "Argo"])
+        #expect(form.term == "a<b")
+        #expect(form.errorMessage == SettingsError.termHasForbiddenCharacters.localizedDescription)
+        form.term = "ab"
+        form.termChanged()
+        #expect(form.errorMessage == nil)
+    }
+
+    @Test func saysWhenATermIsKnown() {
+        let form = VocabularyForm(settings: AppSettings(defaults: storage.defaults))
+        for term in ["Helm", "helm"] {
+            form.term = term
+            form.add()
+            form.termChanged()
+        }
+        #expect(form.terms == ["Helm"])
+        #expect(form.errorMessage?.contains("“Helm”") == true)
+    }
+
+    @Test func putsRemovedTermsBackInAnyOrder() {
+        let form = VocabularyForm(settings: AppSettings(defaults: storage.defaults))
+        form.term = "one, two, three"
+        form.add()
+        form.remove("two")
+        form.remove("one")
+        let removals = form.removals.all
+        #expect(removals.map(\.item) == ["two", "one"])
+        for removal in removals.reversed() + removals { form.restore(removal) }
+        #expect(form.terms == ["one", "two", "three"])
+        #expect(form.removals.all.isEmpty)
+    }
+
+    @Test func tagsStartANewLineWhenFull() {
+        let sizes = [40, 50, 30, 100].map { CGSize(width: $0, height: 20) }
+        let arranged = TagLayout.arrange(sizes, width: 100, spacing: 8)
+        #expect(arranged.frames.map(\.origin) == [(0, 0), (48, 0), (0, 28), (0, 56)].map { CGPoint(x: $0.0, y: $0.1) })
+        #expect(arranged.size == CGSize(width: 100, height: 76))
     }
 
     /// Writes silence with the recorder's settings, so no microphone is involved.

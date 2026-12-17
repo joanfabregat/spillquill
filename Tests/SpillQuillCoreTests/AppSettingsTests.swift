@@ -55,6 +55,26 @@ struct AppSettingsTests {
         #expect(settings.vocabulary.isEmpty)
     }
 
+    @Test func putsRemovedItemsBackWhereTheyWere() throws {
+        let settings = AppSettings(defaults: storage.defaults)
+        for term in ["one", "two", "three"] {
+            try settings.addTerm(term)
+            try settings.saveReplacement(Replacement(heard: term, wanted: ""))
+        }
+        let replacement = settings.replacements[1]
+        settings.removeTerm("two")
+        settings.removeReplacement(id: replacement.id)
+        // The second time changes nothing.
+        for _ in 1...2 {
+            settings.restoreTerm("two", at: 1)
+            settings.restoreReplacement(replacement, at: 1)
+        }
+        settings.restoreTerm("four", at: 9)
+        let reloaded = AppSettings(defaults: storage.defaults)
+        #expect(reloaded.vocabulary == ["one", "two", "three", "four"])
+        #expect(reloaded.replacements.map(\.heard) == ["one", "two", "three"])
+    }
+
     @Test func refusesABlankTerm() {
         let settings = AppSettings(defaults: storage.defaults)
         #expect(throws: SettingsError.emptyTerm) { try settings.addTerm(" \n ") }
