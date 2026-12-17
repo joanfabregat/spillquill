@@ -26,7 +26,7 @@ protocol AudioRecording: AnyObject {
 @MainActor
 protocol RecordingLibrary: AnyObject {
     var pending: [Recording] { get }
-    func makeRecording() throws -> Recording
+    func makeRecording(_ format: RecordingFormat) throws -> Recording
     func keepForRetry(_ recording: Recording)
     func discard(_ recording: Recording)
     func discardExpired()

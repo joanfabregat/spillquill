@@ -7,18 +7,24 @@ import ServiceManagement
 final class SystemStatus {
     private(set) var microphone = MicrophoneStatus.undecided
     private(set) var canPaste = false
+    private(set) var macOSUsesGlobeKey = true
     private(set) var loginItem = SMAppService.Status.notRegistered
     private(set) var loginItemError: String?
 
     func refresh() {
         microphone = SystemMicrophone().status
         canPaste = Edition.isAccessibilityAllowed
+        macOSUsesGlobeKey = GlobeKeySetting.isUsedByMacOS
         loginItem = SMAppService.mainApp.status
     }
 
-    func requestMicrophone() async {
-        _ = await SystemMicrophone().request()
-        refresh()
+    /// macOS only asks once. After that, the user has to go to System Settings.
+    func allowMicrophone(fix: @MainActor (Problem.Remedy) -> Void) {
+        guard microphone == .undecided else { return fix(.microphonePermission) }
+        Task {
+            _ = await SystemMicrophone().request()
+            refresh()
+        }
     }
 
     func setLaunchAtLogin(_ isOn: Bool) {

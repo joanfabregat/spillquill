@@ -9,8 +9,8 @@ final class DictationController {
     }
 
     struct Services {
-        /// Whether the chosen vendor is set up.
-        var canTranscribe: @MainActor () -> Bool
+        /// What the chosen vendor reads. Nil while none is set up.
+        var recordingFormat: @MainActor () -> RecordingFormat?
         var microphone: any MicrophoneAccess
         var recorder: any AudioRecording
         var recordings: any RecordingLibrary
@@ -155,7 +155,7 @@ final class DictationController {
     // MARK: - Recording
 
     private func checkVendor() -> Bool {
-        if services.canTranscribe() { return true }
+        if services.recordingFormat() != nil { return true }
         report(.missingKey)
         return false
     }
@@ -186,8 +186,10 @@ final class DictationController {
         problem = nil
         notice = nil
         var created: Recording?
+        // The user may have removed the vendor while macOS asked about the microphone.
+        guard let format = services.recordingFormat() else { return report(.missingKey) }
         do {
-            let recording = try services.recordings.makeRecording()
+            let recording = try services.recordings.makeRecording(format)
             created = recording
             try services.recorder.start(writingTo: recording.url)
             self.recording = recording

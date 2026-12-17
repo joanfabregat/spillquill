@@ -66,25 +66,31 @@ Description:
 > • Your latest transcripts, one click away
 > • Statistics that show how much time you saved
 >
-> SpillQuill is open source. It has no account, no ads and no tracking. Your recordings are deleted once they are transcribed.
+> SpillQuill is open source. It has no account and no ads. Your recordings are deleted once they are transcribed.
 >
 > Parakeet is an optional download of about 615 MB. The online services need an account with that company.
 
 Notes for the review:
 
-> SpillQuill lives in the menu bar and has no Dock icon. To try it without an API key or an account: open SpillQuill from its menu bar icon, choose Transcription, open Parakeet and click Turn On. It downloads about 615 MB and then prepares the model, which can take a few minutes. Then hold Control-Option-D, speak, let go, and press Command-V in any text field.
+> SpillQuill lives in the menu bar and has no Dock icon. To try it without an API key or an account: open SpillQuill, and in the window that appears, click Download next to On this Mac. It downloads about 615 MB and then prepares the model, which can take a few minutes. Then hold Control-Option-D, speak, let go, and press Command-V in any text field.
 >
-> The microphone is only used while the user dictates. Audio is sent to OpenAI, Microsoft or Google only if the user enters their own API key for it and agrees in the question that appears. With Parakeet, nothing is sent.
+> The microphone is only used while the user dictates. Audio is sent to OpenAI, Microsoft or Google only if the user enters their own API key for it and clicks Allow and Test below the text that explains it. With Parakeet, no audio is sent.
 >
 > The download contains model data for Core ML and no code.
 
 ## Privacy answers
 
-App Store Connect asks what the app collects. Joan Fabrégat receives nothing, but Apple also counts data that other companies keep after they answered a request, and the transcription services may do that. The careful answers are:
+App Store Connect asks what the app collects. Joan Fabrégat only receives the count of launches, if the user turns it on. Apple also counts data that other companies keep after they answered a request, and the transcription services may do that. The careful answers are:
 
 - **Audio Data**, and **Other User Content** for the vocabulary
 - Used for **App Functionality** only
 - **Linked to the user**, because the request carries the user's own key
 - **Not used for tracking**
+
+And for the count of launches:
+
+- **Product Interaction**, and **Coarse Location**, because the server derives the city from the IP address
+- Used for **Analytics** only
+- **Not linked to the user**, and **not used for tracking**
 
 `macos/PrivacyInfo.xcprivacy` says the same. Change both together.

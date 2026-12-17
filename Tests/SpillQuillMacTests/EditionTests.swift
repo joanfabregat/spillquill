@@ -25,9 +25,7 @@ struct EditionTests {
     }
 
     @Test func storeEditionDoesNotPromiseToType() {
-        for text in [Edition.result, Edition.permissions] {
-            #expect(!text.contains("Accessibility") && !text.contains("cursor"))
-        }
+        #expect(!Edition.result.contains("cursor"))
     }
 
     @Test func storeEditionRefusesTheGlobeKey() {
@@ -47,7 +45,7 @@ struct EditionTests {
     @Test func fullEditionTypes() {
         #expect(Edition.usesAccessibility)
         #expect(Edition.makeOutput() is Paster)
-        #expect(Edition.result.contains("cursor") && Edition.permissions.contains("Accessibility"))
+        #expect(Edition.result.contains("cursor"))
     }
     #endif
 }

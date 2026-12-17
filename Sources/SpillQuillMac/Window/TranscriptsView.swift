@@ -38,9 +38,24 @@ final class TranscriptsModel {
 
 struct TranscriptsView: View {
     let model: TranscriptsModel
+    @Bindable var history: HistoryForm
     let shortcut: GlobalShortcut
 
     var body: some View {
+        list
+            .toolbar {
+                Button("Clear History…", systemImage: "trash", role: .destructive) { history.asksToClear = true }
+                    .help("Delete the saved transcripts")
+                    .disabled(history.isEmpty)
+            }
+            .confirmationDialog("Clear the history?", isPresented: $history.asksToClear) {
+                Button("Clear History", role: .destructive, action: history.clear)
+            } message: {
+                Text("The saved transcripts will be deleted. This cannot be undone.")
+            }
+    }
+
+    @ViewBuilder private var list: some View {
         if model.entries.isEmpty {
             ContentUnavailableView {
                 Label("No transcripts yet", systemImage: "waveform")
@@ -60,6 +75,7 @@ struct TranscriptsView: View {
                 }
                 NoteText("SpillQuill keeps the latest \(HistoryStore.limit) transcripts, on this Mac only. "
                     + "Audio that could not be transcribed is deleted after an hour.")
+                ErrorText(message: history.errorMessage)
             }
             .formStyle(.grouped)
         }

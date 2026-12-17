@@ -1,4 +1,3 @@
-import ServiceManagement
 import SwiftUI
 import SpillQuillCore
 
@@ -8,6 +7,7 @@ struct GeneralSettings: View {
     let shortcut: GlobalShortcut
     let sync: SettingsSync?
     let updates: Updates?
+    let icons: MenuBarIconChoice
     let fix: @MainActor (Problem.Remedy) -> Void
 
     var body: some View {
@@ -32,25 +32,23 @@ struct GeneralSettings: View {
                 LabeledContent("Escape", value: "Cancels the recording")
             }
             Section("Startup") {
-                Toggle("Open SpillQuill at login", isOn: launchAtLogin)
-                if system.loginItem == .requiresApproval {
-                    NoteText("Allow SpillQuill in System Settings to finish turning this on.")
-                    Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                LaunchAtLogin(system: system)
+            }
+            Section("Menu bar") {
+                Picker("Icon", selection: Binding(get: { icons.current }, set: { icons.select($0) })) {
+                    ForEach(MenuBarIcon.allCases) { icon in
+                        Image(nsImage: icon.image(accessibilityDescription: icon.name)).tag(icon)
+                    }
                 }
-                ErrorText(message: system.loginItemError)
+                .pickerStyle(.segmented)
+                .fixedSize()
             }
             if let sync { SyncSettings(sync: sync) }
             if let updates { UpdateSettings(updates: updates) }
             Section("Permissions") {
                 permission(
                     "Microphone", note: "To record while you dictate.", isAllowed: system.microphone == .allowed
-                ) {
-                    if system.microphone == .undecided {
-                        Task { await system.requestMicrophone() }
-                    } else {
-                        fix(.microphonePermission)
-                    }
-                }
+                ) { system.allowMicrophone(fix: fix) }
                 if Edition.usesAccessibility {
                     permission(
                         "Accessibility",
@@ -68,45 +66,28 @@ struct GeneralSettings: View {
 
     private var usesGlobeKey: Binding<Bool> {
         Binding(
-            get: { (shortcut.waiting ?? shortcut.current) == .globe },
+            get: { shortcut.chosen == .globe },
             set: { shortcut.change(to: $0 ? .globe : .standard) }
         )
     }
 
-    @ViewBuilder private var customShortcut: some View {
-        LabeledContent("Shortcut") {
-            Button(recorder.isRecording ? "Type a shortcut…" : shortcut.current.displayText) {
-                if recorder.isRecording { recorder.stop() } else { recorder.start() }
-            }
-            .accessibilityLabel("Dictation shortcut")
-            .accessibilityValue(recorder.isRecording ? "Type a shortcut" : shortcut.current.displayText)
-        }
+    private var customShortcut: some View {
+        LabeledContent("Shortcut") { ShortcutButton(recorder: recorder, shortcut: shortcut) }
     }
 
     @ViewBuilder private var globeKeyNotes: some View {
-        if GlobeKeySetting.isUsedByMacOS {
+        if system.macOSUsesGlobeKey {
             NoteText("If macOS also reacts to this key, set “Press Globe key to” to “Do Nothing” in Keyboard settings.")
             Button("Open Keyboard Settings…", action: SystemSettings.openKeyboard)
         }
         NoteText("If another dictation app uses the Globe key, turn it off there, or both will record.")
     }
 
-    private var launchAtLogin: Binding<Bool> {
-        Binding(
-            get: { system.loginItem == .enabled || system.loginItem == .requiresApproval },
-            set: { system.setLaunchAtLogin($0) }
-        )
-    }
-
     private func permission(
         _ name: String, note: String, isAllowed: Bool, allow: @escaping @MainActor () -> Void
     ) -> some View {
         LabeledContent {
-            if isAllowed {
-                Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            } else {
-                Button("Allow…", action: allow).accessibilityLabel("Allow \(name)")
-            }
+            PermissionButton(name: name, isAllowed: isAllowed, allow: allow)
         } label: {
             Text(name)
             NoteText(note)

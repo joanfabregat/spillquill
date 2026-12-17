@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var output: (any TextOutput)?
     private var statusItem: StatusItemController?
     private var mainWindow: MainWindow?
+    /// Only while it is open.
+    private var setupWindow: SetupWindow?
     private var shortcut: GlobalShortcut?
     private var sync: SettingsSync?
     private var updates: Updates?
@@ -50,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openMainWindow() {
-        mainWindow?.show()
+        if let setupWindow { setupWindow.show() } else { mainWindow?.show() }
     }
 
     @objc private func openSettings() {
@@ -60,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The Globe key only starts working once Accessibility is allowed, which happens outside the app.
     private func permissionsMayHaveChanged() {
         mainWindow?.refresh()
+        setupWindow?.refresh()
         shortcut?.activate()
         if shortcut?.errorMessage == nil { controller?.clearProblem(fixedBy: .shortcutSettings) }
     }
@@ -85,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let microphone = MicrophoneChoice(defaults: .standard, microphones: SystemMicrophones())
         let output = Edition.makeOutput()
         let controller = DictationController(services: .init(
-            canTranscribe: { vendors.current != nil },
+            recordingFormat: { vendors.current?.recordingFormat },
             microphone: SystemMicrophone(),
             recorder: AudioRecorder(microphone: microphone),
             recordings: recordings,
@@ -128,6 +131,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let relaunchGate = RelaunchGate(isDictating: { [weak controller] in (controller?.state ?? .idle) != .idle })
         let updates = Edition.makeUpdates(gate: relaunchGate)
+        let vendorSetup = VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet)
+        let launches = LaunchCounter()
+        let icons = MenuBarIconChoice()
         let mainWindow = MainWindow(
             settings: settings, history: history, usage: usage,
             transcripts: TranscriptsModel(
@@ -137,8 +143,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 discard: { [weak self] in self?.confirmDiscard($0) }
             ),
             shortcut: shortcut,
-            vendors: VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet),
-            sync: sync, updates: updates, selectVendor: select,
+            vendors: vendorSetup,
+            sync: sync, updates: updates, launches: launches, icons: icons,
+            selectVendor: select,
             fix: { [weak self] in self?.fix($0) }
         )
         let statusMenu = StatusMenu(
@@ -153,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 quit: { NSApp.terminate(nil) }
             )
         )
-        let statusItem = StatusItemController(controller: controller, statusMenu: statusMenu)
+        let statusItem = StatusItemController(controller: controller, statusMenu: statusMenu, icons: icons)
 
         controller.onChange = { [weak self] in
             self?.statusItem?.update()
@@ -204,7 +211,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updates?.start()
         shortcut.activate()
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
-        if vendors.ready.isEmpty { mainWindow.showWelcome() }
+        if vendors.ready.isEmpty {
+            let setupWindow = SetupWindow(
+                vendors: vendorSetup, shortcut: shortcut, launches: launches, selectVendor: select,
+                fix: { [weak self] in self?.fix($0) }, onClose: { [weak self] in
+                    // Not before: the setup is where the user can say no.
+                    launches.count()
+                    // Later, because the window is still busy closing.
+                    Task { self?.setupWindow = nil }
+                }
+            )
+            self.setupWindow = setupWindow
+            setupWindow.show()
+        } else {
+            launches.count()
+        }
 
         if vendors.current == .parakeet { parakeet?.selectionChanged() }
         if let vendor = vendors.current, let keyStore = keyStores[vendor] {

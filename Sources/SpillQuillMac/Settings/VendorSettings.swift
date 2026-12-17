@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 import SpillQuillCore
 
-/// What the Transcription page shows.
+/// What the Engine page shows.
 @MainActor
 @Observable
 final class VendorSetup {
@@ -25,7 +25,10 @@ final class VendorSetup {
         self.parakeet = parakeet
     }
 
-    var vendors: [Vendor] { Vendor.allCases.filter { $0 == .parakeet ? parakeet != nil : apiKey($0) != nil } }
+    /// In the same order as the accuracy figures.
+    var vendors: [Vendor] {
+        Vendor.byAccuracy(Vendor.allCases.filter { $0 == .parakeet ? parakeet != nil : apiKey($0) != nil })
+    }
 
     func apiKey(_ vendor: Vendor) -> APIKeyModel? { apiKeys.first { $0.vendor == vendor } }
 
@@ -47,19 +50,10 @@ final class VendorSetup {
 struct VendorSettings: View {
     @Bindable var setup: VendorSetup
     let select: @MainActor (Vendor) -> Void
-    /// Set on first launch only.
-    let welcomeShortcut: String?
 
     var body: some View {
         let choice = setup.choice
         Form {
-            if let welcomeShortcut {
-                Section("Welcome to SpillQuill") {
-                    Text("Open one of the services below and set it up. Then hold \(welcomeShortcut), speak, and let go: "
-                        + Edition.result)
-                    NoteText(Edition.permissions)
-                }
-            }
             if choice.ready.count > 1 {
                 Section {
                     Picker("Transcribe with", selection: Binding(get: { choice.current }, set: { if let new = $0 { select(new) } })) {
@@ -68,7 +62,16 @@ struct VendorSettings: View {
                     NoteText("You can also switch in the menu bar.")
                 }
             }
-            Section("Transcription services") {
+            Section("Accuracy") {
+                ForEach(Vendor.byAccuracy(Vendor.allCases)) { vendor in
+                    LabeledContent(vendor.name) {
+                        let percent = vendor.measuredAccuracy?.formatted(.percent.precision(.fractionLength(1)))
+                        Text(percent ?? "Not tested yet").monospacedDigit()
+                    }
+                }
+                AccuracyNote()
+            }
+            Section("Engines") {
                 ForEach(setup.vendors) { vendor in
                     DisclosureGroup(isExpanded: $setup.open.contains(vendor)) {
                         // Unlike a section, a disclosure group neither spaces nor aligns its content.
@@ -137,9 +140,7 @@ private struct APIKeyDetails: View {
     var body: some View {
         let vendor = apiKey.vendor
         Group {
-            if apiKey.needsEndpoint { region }
-            SecureField(apiKey.hasSavedKey ? "New key" : "Key", text: $apiKey.draft, prompt: Text(vendor.keyPrompt))
-                .onSubmit(save)
+            APIKeyFields(apiKey: apiKey, submit: save)
             HStack {
                 Link("Get a key from \(vendor.name)", destination: vendor.keyPage)
                 Spacer()
@@ -148,21 +149,36 @@ private struct APIKeyDetails: View {
                 }
                 Button("Test & Save", action: save).disabled(!apiKey.canSave)
             }
-            keyStatus
+            APIKeyStatus(status: apiKey.status)
             NoteText(vendor.note)
         }
         .confirmationDialog("Send your dictations to \(vendor.name)?", isPresented: $apiKey.asksToSend) {
             Button("Allow") { Task { await apiKey.testAndSave() } }
         } message: {
-            Text("When you use this service, SpillQuill sends it the audio of each dictation, your languages and your "
-                + "vocabulary, to turn your speech into text. \(vendor.name) handles them under its own terms. "
-                + "To stop, choose another service or remove the key.")
+            Text(vendor.sendingNotice + " To stop, choose another service or remove the key.")
         }
         .confirmationDialog("Remove the \(vendor.name) key?", isPresented: $apiKey.asksToRemove) {
             Button("Remove", role: .destructive) { apiKey.remove() }
         } message: {
             Text(choice.messageAfterRemoving(vendor))
         }
+    }
+
+    private func save() {
+        Task { await apiKey.submit() }
+    }
+}
+
+struct APIKeyFields: View {
+    @Bindable var apiKey: APIKeyModel
+    let submit: @MainActor () -> Void
+
+    var body: some View {
+        if apiKey.needsEndpoint { region }
+        SecureField(
+            apiKey.hasSavedKey ? "New key" : "Key", text: $apiKey.draft, prompt: Text(apiKey.vendor.keyPrompt)
+        )
+        .onSubmit(submit)
     }
 
     @ViewBuilder private var region: some View {
@@ -178,19 +194,19 @@ private struct APIKeyDetails: View {
         }
         NoteText("The region of your Foundry resource in Azure. Only these offer MAI-Transcribe.")
     }
+}
 
-    @ViewBuilder private var keyStatus: some View {
-        switch apiKey.status {
+struct APIKeyStatus: View {
+    let status: APIKeyModel.Status
+
+    var body: some View {
+        switch status {
         case .idle: EmptyView()
         case .testing: ProgressView("Testing the key…").controlSize(.small)
         case .saved: Label("The key works and was saved.", systemImage: "checkmark.circle").foregroundStyle(.green)
         case .removed: NoteText("The key was removed.")
         case .failed(let message): ErrorText(message: message)
         }
-    }
-
-    private func save() {
-        Task { await apiKey.submit() }
     }
 }
 
@@ -247,8 +263,14 @@ extension VendorChoice {
     }
 }
 
-private extension Vendor {
-    var keyPrompt: String {
+extension Vendor {
+    /// What the user agrees to with the first key.
+    var sendingNotice: String {
+        "When you use this service, SpillQuill sends it the audio of each dictation, your languages and your "
+            + "vocabulary, to turn your speech into text. \(name) handles them under its own terms."
+    }
+
+    fileprivate var keyPrompt: String {
         switch self {
         case .openAI: "sk-…"
         case .microsoft: "Key 1 or key 2 of your resource"

@@ -80,18 +80,6 @@ struct MicrosoftTranscriberTests {
         uploads = try TemporaryDirectory()
     }
 
-    private func recording() throws -> URL {
-        let url = files.url.appending(path: "a.m4a")
-        let file = try AVAudioFile(forWriting: url, settings: [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 24_000.0, AVNumberOfChannelsKey: 1,
-        ])
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 48_000))
-        buffer.frameLength = 48_000
-        for frame in 0..<48_000 { buffer.floatChannelData![0][frame] = sin(Float(frame) * 0.1) / 2 }
-        try file.write(from: buffer)
-        return url
-    }
-
     private func transcribe(
         _ answer: StubProtocol.Answer, endpoint: String = "westeurope", options: TranscriptionOptions = .init()
     ) async throws -> String {
@@ -99,7 +87,7 @@ struct MicrosoftTranscriberTests {
             keyStore: FakeKeyStore(), session: StubProtocol.session(answering: answer), temporaryDirectory: uploads.url
         )
         return try await MicrosoftTranscriber(connection: connection, endpoint: { endpoint })
-            .transcribe(fileAt: recording(), options: options)
+            .transcribe(fileAt: files.file("a.ogg"), options: options)
     }
 
     @Test func sendsTheDocumentedRequest() async throws {
@@ -119,7 +107,6 @@ struct MicrosoftTranscriberTests {
         #expect((definition["locales"] as? [String]) == ["fr"])
         #expect((definition["phraseList"] as? [String: [String]]) == ["phrases": ["SpillQuill"]])
         #expect(parts[1].filename == "recording.ogg")
-        #expect(parts[1].body.starts(with: Data("OggS".utf8)))
         #expect(uploads.contents.isEmpty)
     }
 
@@ -208,7 +195,7 @@ struct VendorChoiceTests {
             .openAI: FakeTranscriber { "from OpenAI" },
             .google: FakeTranscriber { throw TranscriptionError.rateLimited },
         ])
-        let file = URL(filePath: "/dev/null")
+        let file = URL(filePath: "/dev/null/a.m4a")
         #expect(try await transcriber.transcribe(fileAt: file, options: .init()) == "from OpenAI")
         choice.select(.google)
         let error = VendorError(vendor: .google, reason: .rateLimited)

@@ -11,10 +11,11 @@ import AppKit
 enum Edition {
     static var usesAccessibility: Bool { false }
     static var isAccessibilityAllowed: Bool { false }
+    /// Apple wants people to agree first.
+    static var countsLaunchesByDefault: Bool { false }
 
     /// Completes "Hold the key, speak, and let go: …".
     static let result = "the text is on the clipboard, and Command-V pastes it."
-    static let permissions = "macOS will ask for the microphone, to record you."
 
     @MainActor static func requestAccessibility() {}
 
@@ -37,10 +38,10 @@ enum Edition {
 enum Edition {
     static var usesAccessibility: Bool { true }
     static var isAccessibilityAllowed: Bool { AXIsProcessTrusted() }
+    static var countsLaunchesByDefault: Bool { true }
 
     /// Completes "Hold the key, speak, and let go: …".
     static let result = "the text appears at your cursor."
-    static let permissions = "macOS will ask for the microphone, to record you, and for Accessibility, to paste."
 
     /// The request is what adds the app to the list. The system's own question may not appear a second time, so this
     /// opens the list as well.

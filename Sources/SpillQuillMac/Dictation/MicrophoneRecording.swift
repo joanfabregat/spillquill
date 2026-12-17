@@ -1,7 +1,8 @@
 import AudioToolbox
 import AVFoundation
+import SpillQuillCore
 
-/// Records from one particular microphone. `AVAudioRecorder` can only use the Mac's default one.
+/// Records from one particular microphone, and encodes while it does.
 ///
 /// The audio arrives on a thread of the audio system. The lock guards everything that thread shares with the rest.
 final class MicrophoneRecording: @unchecked Sendable {
@@ -9,13 +10,12 @@ final class MicrophoneRecording: @unchecked Sendable {
     /// Short, because whatever is in an unfinished buffer can be lost at the end of a recording.
     private static let bufferLength = 0.05
 
-    let url: URL
     private let microphoneID: String
     private let format: AVAudioFormat
     private var queue: AudioQueueRef?
 
     private let lock = NSLock()
-    private var file: AVAudioFile?
+    private var file: RecordingFile?
     private var frames: AVAudioFramePosition = 0
     private var decibels: Float = -160
     private var hasFailed = false
@@ -29,12 +29,11 @@ final class MicrophoneRecording: @unchecked Sendable {
     }
 
     /// Prepares everything but does not turn the microphone on yet.
-    init(url: URL, settings: [String: Any], microphoneID: String) throws {
-        self.url = url
+    init(url: URL, microphoneID: String) throws {
         self.microphoneID = microphoneID
-        let file = try AVAudioFile(forWriting: url, settings: settings)
+        let file = try RecordingFile(url)
         self.file = file
-        format = file.processingFormat
+        format = file.inputFormat
 
         // Unretained is safe: `stop()` runs at the latest in `deinit`, and no audio arrives after it.
         try Self.check(AudioQueueNewInput(
@@ -72,7 +71,7 @@ final class MicrophoneRecording: @unchecked Sendable {
         }
         queue = nil
         lock.withLock {
-            file?.close()
+            do { try file?.close() } catch { hasFailed = true }
             file = nil
         }
     }
@@ -102,7 +101,7 @@ final class MicrophoneRecording: @unchecked Sendable {
         lock.withLock {
             guard let file, !hasFailed else { return }
             do {
-                try file.write(from: audio)
+                try file.write(audio)
                 frames += AVAudioFramePosition(samples.count)
                 decibels = 10 * log10(max(power, 1e-16))
             } catch {

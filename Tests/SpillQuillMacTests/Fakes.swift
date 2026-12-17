@@ -69,7 +69,7 @@ final class FakeRecordings: RecordingLibrary {
     var created: [Recording] = []
     var discarded: [Recording] = []
 
-    func makeRecording() throws -> Recording {
+    func makeRecording(_ format: RecordingFormat) throws -> Recording {
         let recording = Recording(url: URL(filePath: "/dev/null"))
         created.append(recording)
         return recording

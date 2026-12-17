@@ -6,17 +6,23 @@ final class StatusItemController {
 
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let controller: DictationController
+    private let icons: MenuBarIconChoice
     private let statusMenu: StatusMenu
     private let bubble = CursorBubble()
     private var shownIcon: StatusIcon?
     private var capsule: (any Capsule)?
     private var animation: Timer?
 
-    init(controller: DictationController, statusMenu: StatusMenu) {
+    init(controller: DictationController, statusMenu: StatusMenu, icons: MenuBarIconChoice) {
         self.controller = controller
+        self.icons = icons
         self.statusMenu = statusMenu
         item.menu = statusMenu.menu
         update()
+        icons.onChange = { [weak self] in
+            guard let self, let shownIcon else { return }
+            show(shownIcon)
+        }
     }
 
     func update() {
@@ -35,7 +41,7 @@ final class StatusItemController {
         guard capsule != nil else {
             bubble.hide()
             item.length = NSStatusItem.squareLength
-            item.button?.image = icon.image
+            item.button?.image = icon == .idle ? icons.current.image() : icon.image
             return
         }
         item.length = CapsuleSize.normal.width + 8

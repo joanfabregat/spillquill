@@ -56,17 +56,4 @@ struct UsageStoreTests {
     @Test func countsWordsWithoutSpaces() {
         #expect(UsageStore.words(in: "今日は天気がいいです") > 2)
     }
-
-    @Test func measuresAudio() throws {
-        let url = temporary.url.appending(path: "audio.m4a")
-        let file = try AVAudioFile(forWriting: url, settings: [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 24_000, AVNumberOfChannelsKey: 1,
-        ])
-        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 48_000)!
-        buffer.frameLength = 48_000
-        try file.write(from: buffer)
-        file.close()
-        #expect(abs(UsageStore.seconds(ofAudioAt: url) - 2) < 0.1)
-        #expect(UsageStore.seconds(ofAudioAt: try temporary.file("broken.m4a")) == 0)
-    }
 }

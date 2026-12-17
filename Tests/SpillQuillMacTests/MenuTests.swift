@@ -25,7 +25,7 @@ struct MenuTests {
 
     private func makeMenu(copied: Copied = Copied(), updates: Updates? = nil) -> (StatusMenu, DictationController) {
         let controller = DictationController(services: .init(
-            canTranscribe: { true }, microphone: FakeMicrophone(), recorder: FakeRecorder(), recordings: recordings,
+            recordingFormat: { .m4a }, microphone: FakeMicrophone(), recorder: FakeRecorder(), recordings: recordings,
             processor: FakeProcessor(recordings: recordings, log: log), output: FakeOutput(log: log),
             cancelKey: FakeCancelKey(), beep: {}
         ))

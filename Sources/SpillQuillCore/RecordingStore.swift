@@ -22,11 +22,11 @@ public final class RecordingStore {
         pending = Self.leftovers(in: directory)
     }
 
-    /// Reserves a unique `.m4a` path. The file does not exist yet, and the recording is not pending.
-    public func makeRecording() throws -> Recording {
+    /// Reserves a unique path. The file does not exist yet, and the recording is not pending.
+    public func makeRecording(_ format: RecordingFormat) throws -> Recording {
         try PrivateFiles.createDirectory(directory)
         let id = UUID()
-        return Recording(id: id, url: directory.appending(path: "\(id.uuidString).m4a"))
+        return Recording(id: id, url: directory.appending(path: "\(id.uuidString).\(format.rawValue)"))
     }
 
     /// Marks a recording as waiting for a retry. Calling it again only restarts its hour.
@@ -61,7 +61,8 @@ public final class RecordingStore {
         return names.compactMap { name -> Recording? in
             let url = directory.appending(path: name)
             // Anything without a name from `makeRecording` is not ours to send or delete.
-            guard url.pathExtension == "m4a", let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
+            guard RecordingFormat(rawValue: url.pathExtension) != nil,
+                  let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
                   let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
                   attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
             guard let size = attributes[.size] as? Int, size > 0 else {

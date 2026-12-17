@@ -19,8 +19,8 @@ There is no SpillQuill account, server or subscription.
 ## Install
 
 1. Download the latest `.dmg` from [Releases](../../releases), open it and drag SpillQuill to Applications.
-2. Open SpillQuill and set up a service under **Transcription**.
-3. Allow the microphone, to record you, and Accessibility, to type the text for you.
+2. Open SpillQuill. It helps you set up a service and choose a dictation key.
+3. Allow the microphone, to record you, and Accessibility, to type the text for you and to use the Globe key.
 
 ## Updates
 
@@ -44,6 +44,7 @@ Version 0.1.0 beta 1 cannot update itself. Install the next version by hand.
 - **Statistics** are kept on your Mac too. They are only numbers: words and time for each day and service.
 - API keys are kept in your Mac's Keychain.
 - The check for updates reads a file on GitHub, which sees your IP address and your version of SpillQuill, and nothing else about you.
+- When it opens, SpillQuill tells the developer's own [Umami](https://umami.is) server its version, to count how many people use it. The server sees your IP address, but nothing that you say, write or set. You can turn this off under **Privacy**. Copies you build yourself do not do it.
 - You can sync your vocabulary, replacements and languages between your Macs with iCloud, under **General**. It is off until you turn it on. API keys are never synced.
 
 The full text is in the [privacy policy](docs/PRIVACY.md).

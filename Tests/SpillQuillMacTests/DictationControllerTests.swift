@@ -26,7 +26,7 @@ struct DictationControllerTests {
         processor = FakeProcessor(recordings: recordings, log: log)
         output = FakeOutput(log: log)
         services = .init(
-            canTranscribe: { [switches] in switches.hasVendor },
+            recordingFormat: { [switches] in switches.hasVendor ? .m4a : nil },
             microphone: microphone, recorder: recorder, recordings: recordings, processor: processor,
             output: output, cancelKey: cancelKey, beep: { [switches] in switches.beeps += 1 }
         )
