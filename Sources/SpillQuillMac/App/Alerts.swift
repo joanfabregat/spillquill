@@ -42,9 +42,13 @@ final class Alerts {
     private func runModal(_ alert: NSAlert) -> NSApplication.ModalResponse {
         isShowing = true
         defer { isShowing = false }
-        NSApp.activate()
+        Self.activateApp()
         return alert.runModal()
     }
+
+    /// The newer `activate()` only asks, and macOS refuses that to an app whose menu bar item was clicked. Then its
+    /// windows stay behind those of the app in front.
+    static func activateApp() { NSApp.activate(ignoringOtherApps: true) }
 
     /// Without a Dock icon or a window, the app would stay in front and swallow the next paste.
     static func returnToPreviousApp(closing closedWindow: NSWindow? = nil) {

@@ -82,8 +82,10 @@ final class MainWindow: NSObject, NSWindowDelegate {
         system.refresh()
         // Shows the app in the Dock and in Command-Tab for as long as it has a window.
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        // In front of the other apps, even if macOS does not make this one active right away.
+        window.orderFrontRegardless()
+        Alerts.activateApp()
     }
 
     func showWelcome() {
