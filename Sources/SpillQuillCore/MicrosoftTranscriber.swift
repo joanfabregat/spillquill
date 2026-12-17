@@ -1,4 +1,3 @@
-import AVFoundation
 import Foundation
 
 /// An Azure region that offers MAI-Transcribe. Most regions do not.
@@ -44,11 +43,11 @@ public struct MicrosoftTranscriber: Transcribing {
         guard let address = await Self.address(from: endpoint()) else { throw TranscriptionError.invalidEndpoint }
         _ = try VendorConnection.fileSize(of: url, limit: Self.maximumFileSize)
 
-        // Microsoft does not list the recorder's own format.
+        // Microsoft does not list the recorder's own format. The test of a new key sends a short WAV file.
         let isWAV = url.pathExtension.lowercased() == "wav"
-        let audio = isWAV ? url : connection.temporaryFile("audio").appendingPathExtension("flac")
+        let audio = isWAV ? url : connection.temporaryFile("audio").appendingPathExtension("ogg")
         defer { if !isWAV { try? FileManager.default.removeItem(at: audio) } }
-        if !isWAV { try Self.convert(url, toFLAC: audio) }
+        if !isWAV { try OggOpusFile.convert(url, to: audio) }
         let size = try VendorConnection.fileSize(of: audio, limit: Self.maximumFileSize)
 
         var form = MultipartForm()
@@ -118,32 +117,5 @@ public struct MicrosoftTranscriber: Transcribing {
             phraseList: options.keywords.isEmpty ? nil : .init(phrases: options.keywords)
         )
         return String(decoding: try JSONEncoder().encode(definition), as: UTF8.self)
-    }
-
-    static func convert(_ source: URL, toFLAC destination: URL) throws {
-        do {
-            let input = try AVAudioFile(forReading: source)
-            let format = input.processingFormat
-            try PrivateFiles.createFile(destination)
-            let output = try AVAudioFile(forWriting: destination, settings: [
-                AVFormatIDKey: Int(kAudioFormatFLAC),
-                AVSampleRateKey: format.sampleRate,
-                AVNumberOfChannelsKey: format.channelCount,
-                AVEncoderBitDepthHintKey: 16,
-            ])
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1 << 16) else {
-                throw TranscriptionError.unreadableRecording
-            }
-            while input.framePosition < input.length {
-                try Task.checkCancellation()
-                try input.read(into: buffer)
-                if buffer.frameLength == 0 { break }
-                try output.write(from: buffer)
-            }
-        } catch let error as CancellationError {
-            throw error
-        } catch {
-            throw TranscriptionError.unreadableRecording
-        }
     }
 }
