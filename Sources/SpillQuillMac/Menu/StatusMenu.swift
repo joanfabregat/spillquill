@@ -24,13 +24,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let microphone: MicrophoneChoice
     private let vendors: VendorChoice
     private let fallback: ParakeetFallback?
+    private let updates: Updates?
     private let actions: Actions
     private var isOpen = false
 
     init(
         controller: DictationController, history: HistoryStore, usage: UsageStore, recordings: any RecordingLibrary,
         shortcut: GlobalShortcut, microphone: MicrophoneChoice, vendors: VendorChoice,
-        fallback: ParakeetFallback? = nil, actions: Actions
+        fallback: ParakeetFallback? = nil, updates: Updates? = nil, actions: Actions
     ) {
         self.controller = controller
         self.history = history
@@ -40,6 +41,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         self.microphone = microphone
         self.vendors = vendors
         self.fallback = fallback
+        self.updates = updates
         self.actions = actions
         super.init()
         menu.autoenablesItems = false
@@ -62,6 +64,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         trailingTab = MenuPanels.trailingTab(withSubmenus: entries.contains { if case .failed = $0 { true } else { false } })
         addHeader()
+        addUpdate()
         addToday()
         addTranscripts()
         addVendors()
@@ -76,6 +79,25 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     // MARK: - Sections
+
+    /// Only in the edition from GitHub, once a new version was found.
+    static func updateTitle(_ updates: Updates?) -> String? {
+        guard let updates, let version = updates.available else { return nil }
+        return updates.isDownloaded ? "Restart to Update to \(version)" : "Update to \(version)…"
+    }
+
+    /// Under the header, so that it is the first thing seen. Not while dictating, which needs the menu clear.
+    private func addUpdate() {
+        guard controller.state == .idle, let updates, let title = Self.updateTitle(updates) else { return }
+        let banner = UpdateBanner(
+            title: title, detail: "Restarts SpillQuill when you're not dictating",
+            isEnabled: updates.status != .checking
+        ) { [menu] in
+            menu.cancelTracking()
+            updates.install()
+        }
+        menu.addItem(MenuPanels.item(banner, title: title))
+    }
 
     /// What the header says, from the state of the dictation.
     var header: (badge: MenuHeader.Badge, hint: String) {

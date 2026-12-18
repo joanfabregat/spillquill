@@ -8,14 +8,17 @@ final class StatusItemController {
     private let controller: DictationController
     private let icons: MenuBarIconChoice
     private let statusMenu: StatusMenu
+    private let updates: Updates?
     private let bubble = CursorBubble()
     private var shownIcon: StatusIcon?
     private var shownChip: String?
+    private var shownDot = false
     private var capsule: (any Capsule)?
     private var animation: Timer?
 
-    init(controller: DictationController, statusMenu: StatusMenu, icons: MenuBarIconChoice) {
+    init(controller: DictationController, statusMenu: StatusMenu, icons: MenuBarIconChoice, updates: Updates? = nil) {
         self.controller = controller
+        self.updates = updates
         self.icons = icons
         self.statusMenu = statusMenu
         item.menu = statusMenu.menu
@@ -29,13 +32,28 @@ final class StatusItemController {
     func update() {
         let icon = StatusIcon(controller)
         let chip = icon == .recording && controller.startedOffline ? "Offline · Parakeet" : nil
-        if icon != shownIcon || chip != shownChip {
+        let dot = updates?.available != nil
+        if icon != shownIcon || chip != shownChip || dot != shownDot {
             shownChip = chip
+            shownDot = dot
             show(icon)
         }
-        item.button?.setAccessibilityLabel(icon.accessibilityLabel)
-        item.button?.toolTip = icon.accessibilityLabel
+        let label = Self.label(icon, updateWaiting: dot)
+        item.button?.setAccessibilityLabel(label)
+        item.button?.toolTip = label
         statusMenu.refreshIfOpen()
+    }
+
+    /// The dot only shows while nothing else is going on.
+    static func label(_ icon: StatusIcon, updateWaiting: Bool) -> String {
+        icon == .idle && updateWaiting ? "\(icon.accessibilityLabel), update available" : icon.accessibilityLabel
+    }
+
+    /// The chosen icon, with a dot when a new version is waiting.
+    private func idleImage() -> NSImage {
+        let plain = icons.current.image()
+        guard shownDot else { return plain }
+        return UpdateDot.image(plain, accessibilityDescription: Self.label(.idle, updateWaiting: true))
     }
 
     private func show(_ icon: StatusIcon) {
@@ -46,7 +64,7 @@ final class StatusItemController {
         guard capsule != nil else {
             bubble.hide()
             item.length = NSStatusItem.squareLength
-            item.button?.image = icon == .idle ? icons.current.image() : icon.image
+            item.button?.image = icon == .idle ? idleImage() : icon.image
             return
         }
         item.length = CapsuleSize.normal.width + 8

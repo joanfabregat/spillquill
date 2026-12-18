@@ -1,6 +1,6 @@
 # SpillQuill
 
-A small dictation app for the Mac menu bar. Hold a key, speak, let go: the text is on your clipboard, ready to paste in any app.
+A small dictation app for the Mac menu bar. Hold a key, speak, let go: your words appear where you're typing, in any app. The App Store edition can't type into other apps, so it puts them on the clipboard instead, ready for ⌘V.
 
 SpillQuill is in beta. Expect rough edges, and please [report them](../../issues).
 
@@ -20,7 +20,16 @@ There is no SpillQuill account, server or subscription.
 
 ## Install
 
-SpillQuill comes from the Mac App Store, which also keeps it up to date. During the beta, it is on TestFlight.
+There are two ways to get SpillQuill. Install only one: both have the same name.
+
+- **From the Mac App Store**, which keeps it up to date. During the beta, it is on TestFlight.
+- **From GitHub:** [download SpillQuill](https://github.com/joanfabregat/spillquill/releases/latest/download/SpillQuill.dmg), open the disk image and drag SpillQuill to Applications. This link always gives the newest version. SpillQuill then looks for updates once a day and can install them by itself, under **General**.
+
+The App Store's rules leave out three things that the copy from GitHub can do, with the Accessibility permission:
+
+- It types the text at your cursor, so that you don't have to paste it.
+- It shows the recording bubble next to the text cursor, instead of at the bottom of the screen.
+- It can use the Globe key as the dictation shortcut.
 
 Open SpillQuill. It helps you set up a service and choose a dictation shortcut, then asks to use the microphone.
 
@@ -50,7 +59,7 @@ scripts/test.sh
 scripts/bundle.sh
 ```
 
-That is the full edition. It is not sandboxed: with the Accessibility permission, it types the text at your cursor and can use the Globe key. To build the edition from the Mac App Store, put `SPILLQUILL_EDITION=store` before both commands. [More about the store edition](docs/APP_STORE.md), and [how it is released](docs/RELEASING.md).
+That is the full edition, as on GitHub. It is not sandboxed: with the Accessibility permission, it types the text at your cursor and can use the Globe key. A build of your own does not update itself. To build the edition from the Mac App Store, put `SPILLQUILL_EDITION=store` before both commands. [More about the store edition](docs/APP_STORE.md), and [how it is released](docs/RELEASING.md).
 
 ## Credits
 

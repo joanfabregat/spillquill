@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var setupWindow: SetupWindow?
     private var shortcut: GlobalShortcut?
     private var sync: SettingsSync?
+    private var updates: Updates?
+    private var relaunchGate: RelaunchGate?
     private var connectivity: ConnectivityMonitor?
     private var sleepObserver: (any NSObjectProtocol)?
     private var permissionObserver: (any NSObjectProtocol)?
@@ -38,6 +40,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         openMainWindow()
         return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let mayQuit = relaunchGate?.allowsQuitting { NSApp.terminate(nil) } ?? true
+        return mayQuit ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -130,6 +137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             )
         }
+        let relaunchGate = RelaunchGate(isDictating: { [weak controller] in (controller?.state ?? .idle) != .idle })
+        let updates = Edition.makeUpdates(gate: relaunchGate)
         let vendorSetup = VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet)
         // Left by versions that could count launches.
         UserDefaults.standard.removeObject(forKey: "countsLaunches")
@@ -144,14 +153,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ),
             shortcut: shortcut,
             vendors: vendorSetup,
-            sync: sync, icons: icons, microphone: microphone,
+            sync: sync, icons: icons, updates: updates, microphone: microphone,
             selectVendor: select,
             fix: { [weak self] in self?.fix($0) }
         )
-        let aboutWindow = AboutWindow()
+        let aboutWindow = AboutWindow(updates: updates)
         let statusMenu = StatusMenu(
             controller: controller, history: history, usage: usage, recordings: recordings, shortcut: shortcut,
-            microphone: microphone, vendors: vendors, fallback: fallback,
+            microphone: microphone, vendors: vendors, fallback: fallback, updates: updates,
             actions: .init(
                 copy: { output.copy($0) },
                 selectVendor: select,
@@ -163,13 +172,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         )
         let statusItem = StatusItemController(
-            controller: controller, statusMenu: statusMenu, icons: icons
+            controller: controller, statusMenu: statusMenu, icons: icons, updates: updates
         )
 
         controller.onChange = { [weak self] in
             self?.statusItem?.update()
             self?.updateActivity()
+            self?.relaunchGate?.dictationChanged()
         }
+        updates?.onChange = { [weak self] in self?.statusItem?.update() }
         controller.onActionableProblem = { [weak self] in self?.explain($0) }
         fallback.onChange = { [weak self] in
             self?.statusItem?.update()
@@ -208,6 +219,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusItem = statusItem
         self.mainWindow = mainWindow
         self.sync = sync
+        self.updates = updates
+        self.relaunchGate = relaunchGate
 
         controller.discardExpiredRecordings()
         cleanup = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak controller] _ in
@@ -215,6 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         sync?.start()
+        updates?.start()
         shortcut.activate()
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
         if vendors.ready.isEmpty {

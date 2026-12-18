@@ -1,8 +1,8 @@
 name: TestFlight
 
-# Sends each version tag, such as v0.1.0-beta.2, to App Store Connect as a TestFlight build: the Mac App Store is the
-# only way SpillQuill ships. Once Apple has processed it, the build goes to the external groups through Beta App
-# Review. The note testers see is macos/WhatToTest.txt.
+# Sends each version tag, such as v0.1.0-beta.2, to App Store Connect as a TestFlight build of the store edition.
+# release.yml publishes the same tag on GitHub as the full edition. Once Apple has processed it, the build goes to the
+# external groups through Beta App Review. The note testers see is macos/WhatToTest.txt.
 # Nothing is submitted for App Store review: that stays a decision made by hand in App Store Connect.
 # It can also be started by hand on a tag: gh workflow run testflight.yml --ref v0.1.0-beta.2
 # See docs/RELEASING.md.

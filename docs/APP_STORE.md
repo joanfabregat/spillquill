@@ -1,6 +1,6 @@
 # The Mac App Store edition
 
-SpillQuill ships through the Mac App Store only. This edition follows the store's rules, so it differs from the full edition that you can build yourself:
+SpillQuill ships in two editions: this one, through the Mac App Store, and the full edition, as a download from GitHub that you can also build yourself. This edition follows the store's rules, so it differs:
 
 | | Full edition | Mac App Store |
 |---|---|---|
@@ -8,10 +8,11 @@ SpillQuill ships through the Mac App Store only. This edition follows the store'
 | Recording bubble | Next to the cursor | At the bottom of the screen |
 | Globe key | Yes | No, only a keyboard shortcut |
 | Sandbox | No | Yes |
+| Updates | Sparkle, from GitHub | The App Store |
 
 Put `SPILLQUILL_EDITION=store` before `scripts/test.sh` or `scripts/bundle.sh` to test this edition or to build the app. Both editions have the same bundle ID, so install only one of them.
 
-How it gets to TestFlight and the App Store is in [RELEASING.md](RELEASING.md).
+How both get released, from one tag, is in [RELEASING.md](RELEASING.md).
 
 ## The store page
 

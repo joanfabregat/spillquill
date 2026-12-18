@@ -1,8 +1,35 @@
 # Releasing
 
-SpillQuill ships through the Mac App Store only.
+SpillQuill ships in two editions, and one tag releases both.
 
-Push a signed version tag, such as `v0.1.0-beta.2` or `v0.1.0`. The [TestFlight workflow](../.github/workflows/testflight.yml) runs the tests, builds the [store edition](APP_STORE.md), signs it and sends it to App Store Connect, where it becomes a TestFlight build. It appears there as the plain version, such as 0.1.0, with the number of commits as its build: a tag such as `v0.1.0-beta.2` is a TestFlight build of 0.1.0 too.
+Push a signed version tag, such as `v0.1.0-beta.2` or `v0.1.0`. Two workflows start:
+
+- The [Release workflow](../.github/workflows/release.yml) builds the full edition, signs it with Developer ID, has Apple notarize it and publishes a GitHub release with the disk image. Then it publishes the list of versions in which installed copies look for updates, at <https://joanfabregat.github.io/spillquill/appcast.xml>.
+- The [TestFlight workflow](../.github/workflows/testflight.yml) builds the [store edition](APP_STORE.md), signs it and sends it to App Store Connect, where it becomes a TestFlight build. It appears there as the plain version, such as 0.1.0, with the number of commits as its build: a tag such as `v0.1.0-beta.2` is a TestFlight build of 0.1.0 too.
+
+Both use the number of commits as the build number.
+
+## The GitHub release
+
+The release is named after the version, and its notes are the tag's message. They are shown to people before they update, and read when the workflow runs, so later edits do not reach them.
+
+It has two copies of the same disk image: `SpillQuill-<version>.dmg`, which installed copies download, and `SpillQuill.dmg`. The link to the newest one never changes:
+
+<https://github.com/joanfabregat/spillquill/releases/latest/download/SpillQuill.dmg>
+
+Betas are published as normal releases, not as pre-releases, because GitHub's "latest" skips pre-releases and SpillQuill is in beta. So the link gives the newest beta too. Installed copies are only offered a beta if they already run one.
+
+If the `package` job fails, fix the cause and run it again from the Actions page. The release has no download until then. If only the `announce` job fails, run just that job again within a week. Until then, the download is there, but nobody is offered the update.
+
+### Betas and stable versions
+
+The list of versions has two entries at most: the newest stable version and the newest beta. Betas are offered only to people who use a beta. A stable version is offered to everyone, so it also moves beta users to stable.
+
+Which version is newer depends on the order in which they are released, not on the version number. So once there is a 0.2.0 beta, do not release 0.1.1: it would replace the beta for the people who use it.
+
+To withdraw a version, release a newer one. Deleting the release only breaks the download.
+
+## The TestFlight build
 
 Once Apple has processed it, `scripts/testflight.sh` sets the note that testers see, from `macos/WhatToTest.txt`, adds the build to every external TestFlight group, and sends it to Beta App Review. The internal group gets each build by itself.
 
@@ -22,18 +49,24 @@ The workflow can also be started by hand for a tag, from the Actions tab or with
 
 In the repository's settings, create an environment named `release`. Under "Deployment branches and tags", allow only tags that match `v*`. Its secrets:
 
-| Secret | What it is |
-|---|---|
-| `APP_STORE_P12` | The "Apple Distribution" and "Mac Installer Distribution" certificates with their key, in Base64 |
-| `APP_STORE_P12_PASSWORD` | The password of that file |
-| `STORE_PROVISIONING_PROFILE` | The Mac App Store profile described below, in Base64 |
-| `APPLE_API_KEY_P8` | The text of an App Store Connect API key (`.p8`) with the App Manager role, which may upload builds and manage TestFlight |
-| `APPLE_API_KEY_ID` | The ID of that key |
-| `APPLE_API_ISSUER_ID` | The issuer ID shown above the list of keys |
+| Secret | Used by | What it is |
+|---|---|---|
+| `DEVELOPER_ID_CERTIFICATE` | Release | The "Developer ID Application" certificate with its private key, exported from Keychain Access as `.p12`, in Base64 |
+| `DEVELOPER_ID_CERTIFICATE_PASSWORD` | Release | The password chosen for that export |
+| `PROVISIONING_PROFILE` | Release | The Developer ID profile described below, in Base64 |
+| `SPARKLE_PRIVATE_KEY` | Release | The private key that signs updates, described below |
+| `APP_STORE_P12` | TestFlight | The "Apple Distribution" and "Mac Installer Distribution" certificates with their key, in Base64 |
+| `APP_STORE_P12_PASSWORD` | TestFlight | The password of that file |
+| `STORE_PROVISIONING_PROFILE` | TestFlight | The Mac App Store profile described below, in Base64 |
+| `APPLE_API_KEY_P8` | Both | The text of an App Store Connect API key (`.p8`) with the App Manager role, which may upload builds, manage TestFlight and notarize |
+| `APPLE_API_KEY_ID` | Both | The ID of that key |
+| `APPLE_API_ISSUER_ID` | Both | The issuer ID shown above the list of keys |
 
-Never put these in the repository, an issue or a chat.
+And one variable, which is not secret: `SPARKLE_PUBLIC_KEY`, the public part of the key for updates, which goes into the app.
 
-### The certificates
+Never put the secrets in the repository, an issue or a chat. Delete exported `.p12` files afterwards.
+
+### The certificates for the App Store
 
 Run this in Terminal, in this folder:
 
@@ -43,15 +76,34 @@ scripts/store-certificates.sh
 
 It writes a certificate request to `~/Downloads` and waits. At <https://developer.apple.com/account/resources>, create an "Apple Distribution" and a "Mac Installer Distribution" certificate from that request, and download both. The script finds them, stores them in the environment with a random password, and deletes the key from your Mac. When they expire, or if the secret is lost, revoke both and run it again.
 
-### The profile
+### The Developer ID certificate
 
-Under "Profiles", create a profile of the type "Mac App Store Connect" for `com.joanfabregat.spillquill`, with the "Apple Distribution" certificate made above, and download it. Then:
+Create a "Developer ID Application" certificate, export it with its key from Keychain Access as `.p12`, and then:
 
 ```bash
-base64 -i ~/Downloads/<profile>.provisionprofile | gh secret set STORE_PROVISIONING_PROFILE --env release
+base64 -i ~/Downloads/<certificate>.p12 | gh secret set DEVELOPER_ID_CERTIFICATE --env release
+gh secret set DEVELOPER_ID_CERTIFICATE_PASSWORD --env release
 ```
 
-Make a new profile when the certificate changes. The profile contains your team ID, so keep it out of the repository, and delete the download.
+The second command asks for the password, so it does not end up in your shell history.
+
+### The profiles
+
+Syncing settings needs a provisioning profile, in which Apple allows the app to use iCloud. Under "Profiles", create two, both for `com.joanfabregat.spillquill`, and download them:
+
+- Of the type "Developer ID", with the "Developer ID Application" certificate:
+
+  ```bash
+  base64 -i ~/Downloads/<profile>.provisionprofile | gh secret set PROVISIONING_PROFILE --env release
+  ```
+
+- Of the type "Mac App Store Connect", with the "Apple Distribution" certificate:
+
+  ```bash
+  base64 -i ~/Downloads/<profile>.provisionprofile | gh secret set STORE_PROVISIONING_PROFILE --env release
+  ```
+
+Make a new profile when its certificate changes. Profiles contain your team ID, so keep them out of the repository, and delete the downloads.
 
 ### The API key
 
@@ -65,17 +117,49 @@ gh secret set APPLE_API_ISSUER_ID --env release --body <issuer ID>
 
 Apple lets you download the key only once. Delete the download afterwards.
 
-## Each beta
+### The key for updates
+
+Updates are signed with a key of their own, apart from Apple's. Installed copies use it to check that an update comes from you. Create it once, in Terminal, in this folder:
+
+```bash
+scripts/setup-update-key.sh
+```
+
+It creates the key in your login Keychain, sets `SPARKLE_PRIVATE_KEY` and `SPARKLE_PUBLIC_KEY` in the environment, and never prints the private part. macOS may ask for your Keychain password. At the end it shows a copy in Finder, in case you want a backup, and deletes it once you press Return.
+
+A backup is optional. If the key is lost, make a new one with the same script: installed copies accept a new key as long as the app is still signed by the same Apple team. Only if both changed at once would everyone have to install the app by hand.
+
+### The page with the list of versions
+
+1. In the repository's settings, under "Pages", choose "GitHub Actions" as the source.
+2. Under "Environments", open `github-pages`. Under "Deployment branches and tags", add a rule for tags that match `v*`, and remove the one for `main`.
+
+## Each release
 
 1. Check that the tests pass on `main`.
 2. Update `macos/WhatToTest.txt` if testers should try something new.
-3. Create and push a signed tag, such as `v0.1.0-beta.2`.
-4. Wait for the TestFlight workflow, then install the build with TestFlight and dictate once.
+3. Create and push a signed tag, such as `v0.1.0-beta.2`. Its message is the list of changes.
+4. Wait for both workflows.
+5. Download `SpillQuill.dmg` from the link above, install it on a Mac and dictate once. Open the previous version on another Mac, choose "Check for Updates" under General, and install the update.
+6. Install the TestFlight build and dictate once.
 
 ## Try the packaging locally
 
 ```bash
+scripts/package.sh 0.1.0-beta.2
 scripts/package-store.sh 0.1.0-beta.2
 ```
 
-Without certificates this only checks that the package can be built.
+Without certificates this only checks that both can be built. Without `SPARKLE_PUBLIC_KEY` and `SPILLQUILL_PROFILE`, which is the normal case on your own Mac, the app shows nothing about updates or iCloud.
+
+To look at the disk image's window, run:
+
+```bash
+scripts/dmg-preview.sh
+```
+
+It builds an unsigned image, has Finder lay out its window and opens it. The first time, macOS asks whether Terminal may control Finder.
+
+The window's background is drawn by `scripts/dmg-background.swift`. After changing the drawing, run `swift scripts/dmg-background.swift macos/dmg` and commit both pictures.
+
+If Finder cannot lay out the window on GitHub's Mac, the release uses `macos/dmg/DS_Store` instead, a copy of the layout saved on a Mac where it can. Make it with `SPILLQUILL_SAVE_LAYOUT=1 scripts/dmg-preview.sh` and commit it.
