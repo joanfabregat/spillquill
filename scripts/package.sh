@@ -27,8 +27,8 @@ volume="SpillQuill"
 rm -rf "$out"
 mkdir -p "$out/image/.background"
 work="$(mktemp -d)"
-mount="$work/mount"
-trap 'hdiutil detach -quiet -force "$mount" 2>/dev/null || true; rm -rf "$work"' EXIT
+mount=""
+trap '[ -z "$mount" ] || hdiutil detach -quiet -force "$mount" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 if [ -n "${SPILLQUILL_PREBUILT_APP:-}" ]; then
     ditto "$SPILLQUILL_PREBUILT_APP" "$out/image/SpillQuill.app"
@@ -45,11 +45,13 @@ tiffutil -cathidpicheck macos/dmg/background.png macos/dmg/background@2x.png \
 megabytes=$(($(du -sm "$out/image" | cut -f1) + 20))
 hdiutil create -quiet -volname "$volume" -srcfolder "$out/image" -fs HFS+ -format UDRW -size "${megabytes}m" \
     "$work/rw.dmg"
-hdiutil attach -quiet -readwrite -noverify -noautoopen -mountpoint "$mount" "$work/rw.dmg"
+# Under /Volumes, where Finder sees it. It may be "SpillQuill 1" if another SpillQuill disk is open.
+mount="$(hdiutil attach -readwrite -noverify -noautoopen "$work/rw.dmg" | awk -F "\t" '/\/Volumes\// { print $NF }')"
+[ -d "$mount" ] || { echo "Could not mount the disk image" >&2; exit 1; }
 
-# Finder finds the disk by its name, so another disk called SpillQuill would be laid out instead.
+# Finder finds the disk by the name it was mounted under.
 finder_layout() {
-    osascript - "$volume" "$width" "$height" <<'EOF'
+    osascript - "$(basename "$mount")" "$width" "$height" <<'EOF'
 on run {volumeName, w, h}
     set w to w as integer
     set h to h as integer
