@@ -105,6 +105,8 @@ final class DictationController {
     }
 
     func cancel() {
+        // Otherwise allowing the microphone would start a recording that nobody is waiting for.
+        if state == .askingPermission { startsAfterPermission = false }
         guard state == .recording, let recording else { return }
         _ = stopRecorder()
         services.recordings.discard(recording)

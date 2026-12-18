@@ -185,6 +185,17 @@ struct DictationControllerTests {
         #expect(recorder.starts == 0)
     }
 
+    /// A short press ends with `cancel`, not `stop`.
+    @Test func cancelDuringTheQuestionMeansDoNotRecord() async {
+        microphone.status = .undecided
+        controller.start()
+        #expect(await eventually { microphone.isAsking })
+        controller.cancel()
+        microphone.reply(true)
+        #expect(await eventually { controller.state == .idle })
+        #expect(recorder.starts == 0)
+    }
+
     @Test func startAndStopNeverDoTheOpposite() {
         controller.stop()
         #expect(controller.state == .idle)

@@ -31,11 +31,14 @@ struct ParakeetTests {
     @Test func isOffUntilTheUserTurnsItOn() async {
         let engine = FakeModel()
         let (model, choice) = make(engine)
+        var readyCalls = 0
+        model.onReady = { readyCalls += 1 }
         #expect(model.status == .off)
         #expect(engine.calls.withLock { $0 }.isEmpty)
 
         model.turnOn()
         #expect(await eventually { model.status == .ready })
+        #expect(readyCalls == 1)
         #expect(choice.inOrder == [.openAI, .parakeet])
         // Turning it on does not switch to it.
         #expect(choice.current == .openAI)

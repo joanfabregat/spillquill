@@ -2,8 +2,9 @@ import Foundation
 
 /// Google's Gemini Transcribe 1.
 public struct GeminiTranscriber: Transcribing {
-    /// Google accepts requests of 20 MB. The audio grows by a third when it is written as text.
-    static let maximumFileSize = 14_500_000
+    /// Google accepts requests of 20 MB. The audio grows by a third when it is written as text. An hour, the longest
+    /// recording, is just under 14.8 MB, and the rest of the request needs some room too.
+    static let maximumFileSize = 14_900_000
     static let maximumTerms = 1_000
 
     private let connection: VendorConnection
@@ -88,10 +89,10 @@ public struct GeminiTranscriber: Transcribing {
 
     /// Google's own list, with one region for each language.
     private static let locales = """
-        af-ZA am-ET ar-EG as-IN az-AZ be-BY bg-BG bn-BD bs-BA ca-ES cs-CZ da-DK de-DE el-GR en-US es-ES et- \
-        EE fa-IR fi-FI fr-FR gl-ES gu-IN ha-NG he-IL hi-IN hr-HR hu-HU hy-AM id-ID is-IS it-IT ja-JP jv-ID \
-        ka-GE kk-KZ km-KH kn-IN ko-KR ky-KG ln-CD lt-LT lv-LV mk-MK ml-IN mn-MN mr-IN ms-MY mt-MT my-MM ne- \
-        NP nl-NL or-IN pa-IN pl-PL pt-BR ro-RO ru-RU sd-Arab-IN sk-SK sl-SI sr-RS sv-SE sw-KE te-IN tg-TJ \
+        af-ZA am-ET ar-EG as-IN az-AZ be-BY bg-BG bn-BD bs-BA ca-ES cs-CZ da-DK de-DE el-GR en-US es-ES \
+        et-EE fa-IR fi-FI fr-FR gl-ES gu-IN ha-NG he-IL hi-IN hr-HR hu-HU hy-AM id-ID is-IS it-IT ja-JP jv-ID \
+        ka-GE kk-KZ km-KH kn-IN ko-KR ky-KG ln-CD lt-LT lv-LV mk-MK ml-IN mn-MN mr-IN ms-MY mt-MT my-MM \
+        ne-NP nl-NL or-IN pa-IN pl-PL pt-BR ro-RO ru-RU sd-Arab-IN sk-SK sl-SI sr-RS sv-SE sw-KE te-IN tg-TJ \
         th-TH tr-TR uk-UA uz-UZ vi-VN
         """.split(separator: " ").map(String.init)
 

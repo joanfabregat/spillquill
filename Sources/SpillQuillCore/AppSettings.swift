@@ -71,9 +71,9 @@ public final class AppSettings {
         defaults.set(vocabulary, forKey: Key.vocabulary)
     }
 
-    /// Puts a removed term back where it was. Does nothing if it has been added again since.
+    /// Puts a removed term back where it was. Does nothing if it has been added again since, in capitals or not.
     public func restoreTerm(_ term: String, at index: Int) {
-        guard !vocabulary.contains(term) else { return }
+        guard !vocabulary.contains(where: { $0.caseInsensitiveCompare(term) == .orderedSame }) else { return }
         vocabulary.insert(term, at: min(index, vocabulary.count))
         defaults.set(vocabulary, forKey: Key.vocabulary)
     }

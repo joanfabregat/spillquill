@@ -32,6 +32,8 @@ final class ParakeetModel {
 
     private(set) var status: Status
     var asksToRemove = false
+    /// Called once the download has finished and Parakeet can be used.
+    @ObservationIgnored var onReady: (@MainActor () -> Void)?
 
     @ObservationIgnored private let engine: any LocalModel
     @ObservationIgnored private let choice: VendorChoice
@@ -83,6 +85,7 @@ final class ParakeetModel {
                 status = .ready
                 choice.add(.parakeet)
                 selectionChanged()
+                onReady?()
             }
         }
     }
