@@ -109,7 +109,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             )
         case .askingPermission: (.waiting, "Waiting for microphone permission…")
         case .recording: (.recording, "Press \(keys) again to stop, or Escape to cancel.")
-        case .transcribing: (.transcribing, "Your text is on its way.")
+        case .transcribing: (.transcribing, "Your text is on its way. Press Escape to cancel.")
         }
     }
 
@@ -124,6 +124,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             addWithShortcut("Cancel Recording", key: "\u{1B}", modifiers: [], shown: "esc") { [controller] in
                 controller.cancel()
             }
+        }
+        if controller.state == .transcribing {
+            addWithShortcut("Cancel Transcription", key: "\u{1B}", modifiers: [], shown: "esc") { [controller] in
+                controller.cancelTranscription()
+            }
+            .toolTip = "Keeps the recording, so that you can retry it"
         }
         if let notice = controller.notice { addText(notice) }
         if let problem = controller.problem {

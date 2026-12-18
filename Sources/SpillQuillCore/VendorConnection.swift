@@ -15,6 +15,24 @@ struct VendorConnection: Sendable {
     let keyStore: any APIKeyStoring
     var session = privateSession
     var temporaryDirectory = FileManager.default.temporaryDirectory
+    /// How long one attempt may take in all, from the size of the audio.
+    var deadline: @Sendable (Int) -> Duration = { VendorConnection.deadline(audioSize: $0) }
+    /// How long to wait before the second attempt, unless the vendor asks for longer.
+    var retryDelay = Duration.seconds(1)
+
+    /// A vendor that asks for a longer wait than this is not asked again by itself: the user can retry later.
+    static let longestRetryDelay = Duration.seconds(5)
+
+    /// Half a minute for a short dictation. An hour of audio, about 14 MB, gets a little over a minute and a half.
+    static func deadline(audioSize: Int) -> Duration {
+        .seconds(min(30 + 5 * Double(audioSize) / 1_000_000, 120))
+    }
+
+    /// The longest time without any data moving. Vendors can be silent while they transcribe, which takes them longer
+    /// for a long recording.
+    static func idleTimeout(audioSize: Int) -> TimeInterval {
+        min(30 + 2 * Double(audioSize) / 1_000_000, 60)
+    }
 
     func usableKey() throws -> String {
         let key = try keyStore.read()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -32,9 +50,24 @@ struct VendorConnection: Sendable {
         return size
     }
 
-    /// Writes the body to a temporary file, sends it, and deletes it again.
+    private struct Answer {
+        let data: Data
+        let status: Int
+        /// In seconds, when the vendor says so.
+        let retryAfter: Int?
+
+        /// Too many requests, or a problem on the vendor's side. Both often pass quickly.
+        var isTransient: Bool { status == 429 || (500..<600).contains(status) }
+    }
+
+    /// The connection broke off. Unlike having no connection at all, this is worth another try.
+    private struct ConnectionLost: Error {}
+
+    /// Writes the body to a temporary file, sends it, and deletes it again. Sends it once more after a problem that
+    /// may pass by itself, unless `isFinal` recognizes the answer as one that will not change.
     func post(
-        _ url: URL, headers: [String: String], audioSize: Int, writeBody: (URL) throws -> Void
+        _ url: URL, headers: [String: String], audioSize: Int,
+        isFinal: (Data, Int) -> Bool = { _, _ in false }, writeBody: (URL) throws -> Void
     ) async throws -> (Data, Int) {
         let body = temporaryFile("upload")
         defer { try? FileManager.default.removeItem(at: body) }
@@ -48,30 +81,65 @@ struct VendorConnection: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        // Counts time without any data moving. Longer recordings take longer: up to about five minutes.
-        request.timeoutInterval = 60 + min(10 * Double(audioSize) / 1_000_000, 300)
+        request.timeoutInterval = Self.idleTimeout(audioSize: audioSize)
+        let deadline = self.deadline(audioSize)
 
-        let (data, response) = try await upload(request, body: body)
-        guard let status = (response as? HTTPURLResponse)?.statusCode else {
-            throw TranscriptionError.unexpectedResponse
+        var delay = retryDelay
+        do {
+            let answer = try await attempt(request, body: body, deadline: deadline)
+            guard answer.isTransient, !isFinal(answer.data, answer.status) else { return (answer.data, answer.status) }
+            if let seconds = answer.retryAfter { delay = max(delay, .seconds(seconds)) }
+            guard delay <= Self.longestRetryDelay else { return (answer.data, answer.status) }
+        } catch TranscriptionError.timedOut {
+            // Once more, below.
+        } catch is ConnectionLost {
+            // Once more, below.
         }
-        return (data, status)
+        try await Task.sleep(for: delay)
+        do {
+            let answer = try await attempt(request, body: body, deadline: deadline)
+            return (answer.data, answer.status)
+        } catch is ConnectionLost {
+            throw TranscriptionError.noNetwork
+        }
+    }
+
+    /// The timeout of a request starts again whenever some data moves, so a slow trickle could go on for days.
+    /// The deadline does not.
+    private func attempt(_ request: URLRequest, body: URL, deadline: Duration) async throws -> Answer {
+        try await withThrowingTaskGroup(of: Answer.self) { group in
+            defer { group.cancelAll() }
+            group.addTask { try await upload(request, body: body) }
+            group.addTask {
+                try await Task.sleep(for: deadline)
+                throw TranscriptionError.timedOut
+            }
+            guard let answer = try await group.next() else { throw CancellationError() }
+            return answer
+        }
     }
 
     func temporaryFile(_ purpose: String) -> URL {
         temporaryDirectory.appending(path: "spillquill-\(purpose)-\(UUID().uuidString)")
     }
 
-    private func upload(_ request: URLRequest, body: URL) async throws -> (Data, URLResponse) {
+    private func upload(_ request: URLRequest, body: URL) async throws -> Answer {
         do {
-            return try await session.upload(for: request, fromFile: body, delegate: RedirectRefuser())
+            let (data, response) = try await session.upload(for: request, fromFile: body, delegate: RedirectRefuser())
+            guard let response = response as? HTTPURLResponse else { throw TranscriptionError.unexpectedResponse }
+            return Answer(
+                data: data, status: response.statusCode,
+                retryAfter: response.value(forHTTPHeaderField: "Retry-After").flatMap { Int($0) }
+            )
         } catch let error as URLError {
             switch error.code {
             case .cancelled:
                 throw CancellationError()
             case .timedOut:
                 throw TranscriptionError.timedOut
-            case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost,
+            case .networkConnectionLost:
+                throw ConnectionLost()
+            case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost,
                  .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff, .callIsActive,
                  // Typical of a Wi-Fi sign-in page that stands between the user and the vendor.
                  .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,

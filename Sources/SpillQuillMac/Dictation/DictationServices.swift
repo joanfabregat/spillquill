@@ -59,7 +59,7 @@ extension TextOutput {
     func restoreNow() {}
 }
 
-/// The Escape key, taken over only while recording.
+/// The Escape key, taken over only while recording or transcribing.
 @MainActor
 protocol CancelKey: AnyObject {
     func arm(_ action: @escaping @MainActor @Sendable () -> Void)

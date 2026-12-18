@@ -27,7 +27,8 @@ public struct OpenAITranscriber: Transcribing {
 
         let (data, status) = try await connection.post(
             URL(string: "https://api.openai.com/v1/audio/transcriptions")!,
-            headers: ["Authorization": "Bearer \(key)", "Content-Type": form.contentType], audioSize: size
+            headers: ["Authorization": "Bearer \(key)", "Content-Type": form.contentType], audioSize: size,
+            isFinal: { data, status in status == 429 && Self.isOutOfCredit(data) }
         ) { try form.write(audioAt: url, to: $0) }
 
         if status == 429, Self.isOutOfCredit(data) { throw TranscriptionError.noCredit }

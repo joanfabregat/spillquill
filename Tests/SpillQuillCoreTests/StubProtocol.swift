@@ -4,7 +4,7 @@ import Synchronization
 /// Answers requests instead of the network. Shared state: only use it from a serialized suite.
 final class StubProtocol: URLProtocol {
     enum Answer {
-        case http(Int, String)
+        case http(Int, String, headers: [String: String] = [:])
         case redirect(to: URL)
         case failure(URLError.Code)
         case never
@@ -16,7 +16,8 @@ final class StubProtocol: URLProtocol {
     }
 
     private struct State {
-        var answer = Answer.never
+        /// One for each request. The last one is repeated.
+        var answers = [Answer.never]
         var received: [Received] = []
     }
 
@@ -24,8 +25,8 @@ final class StubProtocol: URLProtocol {
 
     static var received: [Received] { state.withLock { $0.received } }
 
-    static func session(answering answer: Answer) -> URLSession {
-        state.withLock { $0 = State(answer: answer) }
+    static func session(answering answers: Answer...) -> URLSession {
+        state.withLock { $0 = State(answers: answers) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
         return URLSession(configuration: configuration)
@@ -39,11 +40,11 @@ final class StubProtocol: URLProtocol {
         let received = Received(request: request, body: request.httpBodyStream.map(Self.readAll) ?? Data())
         let answer = Self.state.withLock {
             $0.received.append(received)
-            return $0.answer
+            return $0.answers.count > 1 ? $0.answers.removeFirst() : $0.answers[0]
         }
         switch answer {
-        case .http(let status, let body):
-            respond(status: status, body: Data(body.utf8))
+        case .http(let status, let body, let headers):
+            respond(status: status, body: Data(body.utf8), headers: headers)
         case .redirect(let url):
             let response = HTTPURLResponse(
                 url: request.url!, statusCode: 307, httpVersion: nil, headerFields: ["Location": url.absoluteString]
@@ -59,8 +60,10 @@ final class StubProtocol: URLProtocol {
         }
     }
 
-    private func respond(status: Int, body: Data) {
-        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+    private func respond(status: Int, body: Data, headers: [String: String] = [:]) {
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers
+        )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
         client?.urlProtocolDidFinishLoading(self)
