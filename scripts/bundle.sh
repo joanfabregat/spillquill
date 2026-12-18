@@ -58,7 +58,7 @@ else
     mkdir -p "$app/Contents/Frameworks"
     ditto --arch arm64 "$bin/Sparkle.framework" "$sparkle"
     for part in XPCServices Headers PrivateHeaders Modules; do
-        rm -rf "$sparkle/$part" "$sparkle/Versions/B/$part"
+        rm -rf "${sparkle:?}/$part" "${sparkle:?}/Versions/B/$part"
     done
     mkdir -p "$licenses/Sparkle"
     cp "$scratch/checkouts/Sparkle/LICENSE" "$licenses/Sparkle"
