@@ -1,6 +1,6 @@
 # SpillQuill
 
-A small dictation app for the Mac menu bar. Hold a key, speak, let go: the text is on your clipboard, ready to paste in any app.
+A small dictation app for the Mac menu bar. Hold a key, speak, let go: your words appear where you're typing, in any app. The App Store edition can't type into other apps, so it puts them on the clipboard instead, ready for ⌘V.
 
 SpillQuill is in beta. Expect rough edges, and please [report them](../../issues).
 
