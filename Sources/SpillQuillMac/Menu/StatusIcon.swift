@@ -2,6 +2,8 @@ import AppKit
 
 enum StatusIcon: CaseIterable {
     case idle, recording, transcribing, problem, notice
+    /// Parakeet transcribed the last dictation because the chosen vendor could not be reached.
+    case byParakeet
 
     @MainActor
     init(_ controller: DictationController) {
@@ -9,14 +11,22 @@ enum StatusIcon: CaseIterable {
         case .recording: .recording
         case .transcribing: .transcribing
         case .idle, .askingPermission:
-            if controller.problem != nil { .problem } else if controller.notice != nil { .notice } else { .idle }
+            if controller.problem != nil {
+                .problem
+            } else if controller.standIn == .parakeet {
+                .byParakeet
+            } else if controller.notice != nil {
+                .notice
+            } else {
+                .idle
+            }
         }
     }
 
     var symbolName: String? {
         switch self {
         case .idle: "mic.fill"
-        case .recording, .transcribing: nil
+        case .recording, .transcribing, .byParakeet: nil
         case .problem: "exclamationmark.triangle"
         case .notice: "checkmark.circle"
         }
@@ -29,6 +39,7 @@ enum StatusIcon: CaseIterable {
         case .transcribing: "SpillQuill, transcribing"
         case .problem: "SpillQuill, there is a problem"
         case .notice: "SpillQuill, transcript copied"
+        case .byParakeet: "SpillQuill, transcribed by Parakeet"
         }
     }
 
@@ -37,6 +48,7 @@ enum StatusIcon: CaseIterable {
         switch self {
         case .recording: Waveform()
         case .transcribing: WaitingDots()
+        case .byParakeet: CapsuleLabel(text: "by Parakeet")
         case .idle, .problem, .notice: nil
         }
     }

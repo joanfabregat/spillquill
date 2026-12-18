@@ -10,6 +10,7 @@ final class StatusItemController {
     private let statusMenu: StatusMenu
     private let bubble = CursorBubble()
     private var shownIcon: StatusIcon?
+    private var shownChip: String?
     private var capsule: (any Capsule)?
     private var animation: Timer?
 
@@ -27,7 +28,11 @@ final class StatusItemController {
 
     func update() {
         let icon = StatusIcon(controller)
-        if icon != shownIcon { show(icon) }
+        let chip = icon == .recording && controller.startedOffline ? "Offline · Parakeet" : nil
+        if icon != shownIcon || chip != shownChip {
+            shownChip = chip
+            show(icon)
+        }
         item.button?.setAccessibilityLabel(icon.accessibilityLabel)
         item.button?.toolTip = icon.accessibilityLabel
         statusMenu.refreshIfOpen()
@@ -69,6 +74,10 @@ final class StatusItemController {
     private func drawCapsule() {
         guard let capsule, let label = shownIcon?.accessibilityLabel else { return }
         item.button?.image = capsule.image(accessibilityDescription: label)
-        bubble.draw(capsule, accessibilityDescription: label)
+        // Only next to the cursor: the menu bar keeps its usual width.
+        bubble.draw(
+            capsule, chip: shownChip,
+            accessibilityDescription: shownChip == nil ? label : "\(label), offline: Parakeet transcribes"
+        )
     }
 }

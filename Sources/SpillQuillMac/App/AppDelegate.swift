@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var setupWindow: SetupWindow?
     private var shortcut: GlobalShortcut?
     private var sync: SettingsSync?
+    private var connectivity: ConnectivityMonitor?
     private var sleepObserver: (any NSObjectProtocol)?
     private var permissionObserver: (any NSObjectProtocol)?
     private var activity: (any NSObjectProtocol)?
@@ -69,7 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
         let engine = ParakeetEngine(directory: directory.appending(path: "Models", directoryHint: .isDirectory))
         let vendors = VendorChoice(ready: readyVendors(keyStores: keyStores, settings: settings, engine: engine))
-        let parakeet = ParakeetEngine.isSupported ? ParakeetModel(engine: engine, choice: vendors) : nil
+        let fallback = ParakeetFallback(choice: vendors)
+        let parakeet = ParakeetEngine.isSupported
+            ? ParakeetModel(engine: engine, choice: vendors, standsIn: { fallback.isActive }) : nil
         let transcribers = makeTranscribers(keyStores: keyStores, settings: settings, engine: engine)
         let history = HistoryStore(
             directory: directory.appending(path: "History", directoryHint: .isDirectory),
@@ -89,13 +92,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             recorder: AudioRecorder(microphone: microphone),
             recordings: recordings,
             processor: DictationProcessor(
-                transcriber: ChosenVendorTranscriber(choice: vendors, transcribers: transcribers),
+                transcriber: ChosenVendorTranscriber(choice: vendors, transcribers: transcribers, fallback: fallback),
                 settings: settings, history: history, recordings: recordings, usage: usage,
                 vendor: { vendors.current }
             ),
             output: output,
             cancelKey: EscapeKey(hotKeys: hotKeys),
-            beep: { NSSound.beep() }
+            beep: { NSSound.beep() },
+            vendor: { vendors.current },
+            isOffline: { fallback.isActive }
         ))
         let select: @MainActor (Vendor) -> Void = { [weak controller] in
             vendors.select($0)
@@ -146,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let aboutWindow = AboutWindow()
         let statusMenu = StatusMenu(
             controller: controller, history: history, usage: usage, recordings: recordings, shortcut: shortcut,
-            microphone: microphone, vendors: vendors,
+            microphone: microphone, vendors: vendors, fallback: fallback,
             actions: .init(
                 copy: { output.copy($0) },
                 selectVendor: select,
@@ -166,6 +171,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.updateActivity()
         }
         controller.onActionableProblem = { [weak self] in self?.explain($0) }
+        fallback.onChange = { [weak self] in
+            self?.statusItem?.update()
+            // Loaded ahead, so that the first dictation without a connection does not wait for it.
+            parakeet?.selectionChanged()
+        }
+        connectivity = ConnectivityMonitor { fallback.isOnline = $0 }
         let gesture = PressGesture(actions: .init(
             isRecording: { [weak controller] in controller?.state == .recording },
             start: { [weak controller] in controller?.start() },

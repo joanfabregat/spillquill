@@ -126,26 +126,74 @@ public final class VendorChoice {
     }
 }
 
-/// Hands each recording to the vendor that is chosen at that moment.
+/// Parakeet standing in for the chosen online vendor while there is no connection, one dictation at a time.
+/// The choice itself never changes.
+@MainActor
+@Observable
+public final class ParakeetFallback {
+    /// Whether the Mac has a usable connection. Assumed until told otherwise.
+    public var isOnline = true { didSet { if isOnline != oldValue { onChange?() } } }
+    @ObservationIgnored public var onChange: (@MainActor () -> Void)?
+    @ObservationIgnored private let choice: VendorChoice
+
+    public init(choice: VendorChoice) {
+        self.choice = choice
+    }
+
+    /// The online vendor that Parakeet can stand in for. Nil when Parakeet is not ready or already chosen.
+    public var replaceable: Vendor? {
+        guard let current = choice.current, current != .parakeet, choice.ready.contains(.parakeet) else { return nil }
+        return current
+    }
+
+    /// Parakeet transcribes the next dictation without trying the chosen vendor first.
+    public var isActive: Bool { !isOnline && replaceable != nil }
+
+    /// Errors that mean the vendor could not be reached, as opposed to a refusal such as a bad key or a quota.
+    public nonisolated static func isConnectivityProblem(_ reason: TranscriptionError) -> Bool {
+        reason == .noNetwork || reason == .timedOut
+    }
+}
+
+/// Hands each recording to the vendor that is chosen at that moment, or to Parakeet when that vendor cannot be
+/// reached and a fallback is given.
 @MainActor
 public final class ChosenVendorTranscriber: Transcribing {
     private let choice: VendorChoice
     private let transcribers: [Vendor: any Transcribing]
+    private let fallback: ParakeetFallback?
     private let temporaryDirectory: URL
 
     public init(
-        choice: VendorChoice, transcribers: [Vendor: any Transcribing],
+        choice: VendorChoice, transcribers: [Vendor: any Transcribing], fallback: ParakeetFallback? = nil,
         temporaryDirectory: URL = FileManager.default.temporaryDirectory
     ) {
         self.choice = choice
         self.transcribers = transcribers
+        self.fallback = fallback
         self.temporaryDirectory = temporaryDirectory
     }
 
     public func transcribe(fileAt url: URL, options: TranscriptionOptions) async throws -> String {
-        guard let vendor = choice.current, let transcriber = transcribers[vendor] else {
-            throw TranscriptionError.missingAPIKey
+        try await transcription(fileAt: url, options: options).text
+    }
+
+    public func transcription(fileAt url: URL, options: TranscriptionOptions) async throws -> Transcription {
+        guard let vendor = choice.current, transcribers[vendor] != nil else { throw TranscriptionError.missingAPIKey }
+        if fallback?.isActive == true, transcribers[.parakeet] != nil {
+            return Transcription(text: try await transcribe(url, with: .parakeet, options: options), vendor: .parakeet)
         }
+        do {
+            return Transcription(text: try await transcribe(url, with: vendor, options: options), vendor: vendor)
+        } catch let error as VendorError where ParakeetFallback.isConnectivityProblem(error.reason) {
+            // The same recording again, on this Mac. Parakeet may have been removed in the meantime.
+            guard fallback?.replaceable == vendor, transcribers[.parakeet] != nil else { throw error }
+            return Transcription(text: try await transcribe(url, with: .parakeet, options: options), vendor: .parakeet)
+        }
+    }
+
+    private func transcribe(_ url: URL, with vendor: Vendor, options: TranscriptionOptions) async throws -> String {
+        guard let transcriber = transcribers[vendor] else { throw TranscriptionError.missingAPIKey }
         do {
             guard RecordingFormat(of: url) != vendor.recordingFormat else {
                 return try await transcriber.transcribe(fileAt: url, options: options)

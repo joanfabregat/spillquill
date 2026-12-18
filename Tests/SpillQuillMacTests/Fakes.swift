@@ -93,7 +93,7 @@ final class FakeProcessor: RecordingProcessing {
     var processed: [Recording] = []
     private let recordings: FakeRecordings
     private let log: EventLog
-    private var waiting: CheckedContinuation<String, any Error>?
+    private var waiting: CheckedContinuation<Transcript, any Error>?
 
     init(recordings: FakeRecordings, log: EventLog) {
         self.recordings = recordings
@@ -103,10 +103,10 @@ final class FakeProcessor: RecordingProcessing {
     func process(_ recording: Recording) async throws -> Transcript {
         processed.append(recording)
         do {
-            let text = try await withCheckedThrowingContinuation { waiting = $0 }
+            let transcript = try await withCheckedThrowingContinuation { waiting = $0 }
             recordings.discard(recording)
             log.events.append("saved")
-            return Transcript(text: text)
+            return transcript
         } catch {
             recordings.keepForRetry(recording)
             throw error
@@ -116,6 +116,10 @@ final class FakeProcessor: RecordingProcessing {
     var isWaiting: Bool { waiting != nil }
 
     func finish(_ result: Result<String, any Error>) {
+        finish(transcript: result.map { Transcript(text: $0) })
+    }
+
+    func finish(transcript result: Result<Transcript, any Error>) {
         waiting?.resume(with: result)
         waiting = nil
     }

@@ -3,6 +3,26 @@ import Foundation
 public protocol Transcribing: Sendable {
     /// Returns the raw transcript. Throws `TranscriptionError`, or `CancellationError` when cancelled.
     func transcribe(fileAt url: URL, options: TranscriptionOptions) async throws -> String
+    /// The raw transcript, and the vendor that made it when that is known.
+    func transcription(fileAt url: URL, options: TranscriptionOptions) async throws -> Transcription
+}
+
+extension Transcribing {
+    public func transcription(fileAt url: URL, options: TranscriptionOptions) async throws -> Transcription {
+        Transcription(text: try await transcribe(fileAt: url, options: options), vendor: nil)
+    }
+}
+
+/// A raw transcript, and who made it.
+public struct Transcription: Equatable, Sendable {
+    public let text: String
+    /// Nil when the transcriber does not know.
+    public let vendor: Vendor?
+
+    public init(text: String, vendor: Vendor?) {
+        self.text = text
+        self.vendor = vendor
+    }
 }
 
 /// Everything that can go wrong, each with its own plain-language message.
@@ -41,7 +61,9 @@ extension TranscriptionError: LocalizedError {
         case .rateLimited:
             "\(vendor) is receiving too many requests from your account, or you reached a limit of your plan. "
                 + "Wait a minute, then try again."
-        case .noNetwork: "\(vendor) could not be reached. Check your internet connection, then try again."
+        case .noNetwork:
+            "\(vendor) could not be reached. Check your internet connection, then try again. Parakeet, which you can "
+                + "download under Dictation Engine in Settings, also works offline."
         case .timedOut: "\(vendor) took too long to answer. Try again in a moment."
         case .recordingTooLarge: "The recording is too long for \(vendor). Make shorter recordings."
         case .noSpeech: "No speech was heard. Check your microphone, then try again."

@@ -63,6 +63,8 @@ enum MenuPanels {
 struct MenuHeader: View {
     enum Badge {
         case ready, recording, transcribing, waiting, problem
+        /// Ready, with Parakeet standing in for the chosen vendor.
+        case offline
 
         var text: String {
             switch self {
@@ -71,6 +73,7 @@ struct MenuHeader: View {
             case .transcribing: "Transcribing"
             case .waiting: "Waiting"
             case .problem: "Needs attention"
+            case .offline: "Offline"
             }
         }
 
@@ -80,7 +83,7 @@ struct MenuHeader: View {
             case .recording: .red
             case .transcribing: .orange
             case .waiting: .gray
-            case .problem: .orange
+            case .problem, .offline: .orange
             }
         }
     }
