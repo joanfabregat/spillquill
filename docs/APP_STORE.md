@@ -1,47 +1,21 @@
 # The Mac App Store edition
 
-This edition follows the store's rules, so it differs from the one on GitHub:
+SpillQuill ships through the Mac App Store only. This edition follows the store's rules, so it differs from the full edition that you can build yourself:
 
-| | GitHub | Mac App Store |
+| | Full edition | Mac App Store |
 |---|---|---|
 | The text | Typed at the cursor | Put on the clipboard, to paste with Command-V |
 | Recording bubble | Next to the cursor | At the bottom of the screen |
 | Globe key | Yes | No, only a keyboard shortcut |
-| Updates | By itself | By the App Store |
 | Sandbox | No | Yes |
 
-`scripts/package-store.sh 1.0.0` builds `build/store/SpillQuill-1.0.0.pkg`. Without certificates this is only a trial run. Put `SPILLQUILL_EDITION=store` before `scripts/test.sh` or `scripts/bundle.sh` to test this edition or to build only the app.
+Put `SPILLQUILL_EDITION=store` before `scripts/test.sh` or `scripts/bundle.sh` to test this edition or to build the app. Both editions have the same bundle ID, so install only one of them.
 
-Both editions have the same bundle ID, so people should install only one of them. Settings, history and keys do not move from one to the other.
-
-## Set up once
-
-1. At <https://developer.apple.com/account/resources>, create the certificates "Apple Distribution" and "Mac Installer Distribution". Export them together with "Developer ID Application" from Keychain Access, with their private keys, as one `.p12`. Both editions are signed from that file: it is the secret `DEVELOPER_ID_CERTIFICATE` in [RELEASING.md](RELEASING.md).
-2. There, turn on "iCloud" for the App ID `com.joanfabregat.spillquill`. Then create a profile of the type "Mac App Store Connect" for it, with the "Apple Distribution" certificate.
-3. At <https://appstoreconnect.apple.com>, create a new macOS app with that bundle ID.
-4. Give the profile to GitHub:
-
-   ```bash
-   base64 -i ~/Downloads/<profile>.provisionprofile | gh secret set STORE_PROVISIONING_PROFILE --env release
-   ```
-
-5. Delete the exported files.
-
-The upload uses the same App Store Connect API key as the notarization (see [RELEASING.md](RELEASING.md)).
-
-## Upload a version
-
-The store only accepts versions such as `1.0.0`, not betas. After the GitHub release of that version:
-
-```bash
-gh workflow run app-store.yml --ref v1.0.0
-```
-
-The build appears in App Store Connect after Apple has processed it. Try it with TestFlight, then submit it for review.
+How it gets to TestFlight and the App Store is in [RELEASING.md](RELEASING.md).
 
 ## The store page
 
-Keep it in step with the app. Do not mention what only the GitHub edition can do.
+Keep it in step with the app. Do not mention what only the full edition can do.
 
 - **Name:** SpillQuill
 - **Subtitle:** Dictation with your own key
@@ -80,17 +54,11 @@ Notes for the review:
 
 ## Privacy answers
 
-App Store Connect asks what the app collects. Joan Fabrégat only receives the count of launches, if the user turns it on. Apple also counts data that other companies keep after they answered a request, and the transcription services may do that. The careful answers are:
+App Store Connect asks what the app collects. Joan Fabrégat receives nothing from the app. Apple also counts data that other companies keep after they answered a request, and the transcription services may do that. The careful answers are:
 
 - **Audio Data**, and **Other User Content** for the vocabulary
 - Used for **App Functionality** only
 - **Linked to the user**, because the request carries the user's own key
 - **Not used for tracking**
-
-And for the count of launches:
-
-- **Product Interaction**, and **Coarse Location**, because the server derives the city from the IP address
-- Used for **Analytics** only
-- **Not linked to the user**, and **not used for tracking**
 
 `macos/PrivacyInfo.xcprivacy` says the same. Change both together.

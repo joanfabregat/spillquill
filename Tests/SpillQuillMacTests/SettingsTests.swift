@@ -15,6 +15,17 @@ struct SettingsTests {
     private let store = FakeKeyStore()
     private let storage = TemporaryDefaults()
 
+    @Test func remembersHowManyTranscriptsToKeep() throws {
+        let directory = try TemporaryDirectory()
+        #expect(HistoryForm.savedLimit(in: storage.defaults) == HistoryStore.defaultLimit)
+        let form = HistoryForm(history: HistoryStore(directory: directory.url), defaults: storage.defaults)
+        form.setLimit(25)
+        #expect(form.limit == 25)
+        #expect(HistoryForm.savedLimit(in: storage.defaults) == 25)
+        storage.defaults.set(7, forKey: "historyLimit")
+        #expect(HistoryForm.savedLimit(in: storage.defaults) == HistoryStore.defaultLimit)
+    }
+
     @Test func savesAKeyThatWorks() async {
         var didSave = false
         let model = APIKeyModel(store: store, test: { _, _ in }, onSave: { _ in didSave = true })
@@ -96,13 +107,14 @@ struct SettingsTests {
         let setup = VendorSetup(
             settings: AppSettings(defaults: storage.defaults), choice: choice, apiKeys: [openAI, google], parakeet: nil
         )
-        #expect(setup.vendors == [.openAI, .google])
-        #expect(setup.vendors.map(setup.state) == [.inUse, .missing])
+        // The most accurate first.
+        #expect(setup.vendors == [.google, .openAI])
+        #expect(setup.vendors.map(setup.state) == [.missing, .inUse])
         google.draft = "key"
         await google.testAndSave()
-        #expect(setup.vendors.map(setup.state) == [.inUse, .ready])
-        choice.select(.google)
         #expect(setup.vendors.map(setup.state) == [.ready, .inUse])
+        choice.select(.google)
+        #expect(setup.vendors.map(setup.state) == [.inUse, .ready])
     }
 
     @Test func suggestsAndFindsLanguages() {

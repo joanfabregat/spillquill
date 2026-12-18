@@ -8,8 +8,6 @@
 #   SPILLQUILL_VERSION, SPILLQUILL_BUILD   replace the version and build number in Info.plist
 #   SPILLQUILL_PROFILE                     a provisioning profile from Apple, which allows iCloud. Without it,
 #                                          the app does not offer to sync
-#   SPARKLE_PUBLIC_KEY                     the key that verifies updates. Without it, the app does not update itself.
-#                                          Only for the full edition
 #   SPILLQUILL_APP                         where to put the app (default: as above)
 set -eu
 cd "$(dirname "$0")/.."
@@ -24,8 +22,7 @@ esac
 # that were built with the SDK of macOS 26 or later. So record the real one.
 sdk="$(xcrun --sdk macosx --show-sdk-version)"
 swift build -c release --product SpillQuillMac --scratch-path "$scratch" "$@" \
-    -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$sdk" \
-    -Xlinker -rpath -Xlinker @executable_path/../Frameworks
+    -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$sdk"
 bin="$(swift build -c release --scratch-path "$scratch" "$@" --show-bin-path)"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -42,24 +39,6 @@ if [ "$edition" = store ]; then
     # The only encryption is the HTTPS of macOS, which needs no export documents.
     plutil -insert ITSAppUsesNonExemptEncryption -bool false "$plist"
     cp macos/PrivacyInfo.xcprivacy "$app/Contents/Resources/PrivacyInfo.xcprivacy"
-else
-    if [ -n "${SPARKLE_PUBLIC_KEY:-}" ]; then
-        plutil -insert SUPublicEDKey -string "$SPARKLE_PUBLIC_KEY" "$plist"
-        plutil -insert SUFeedURL -string https://joanfabregat.github.io/spillquill/appcast.xml "$plist"
-        # The app decides when to look for updates, and the user when to install them.
-        plutil -insert SUEnableAutomaticChecks -bool false "$plist"
-        plutil -insert SUAllowsAutomaticUpdates -bool false "$plist"
-    fi
-    # The app cannot start without Sparkle, with or without a key. The app is only for Apple silicon and has no
-    # sandbox, so it needs no Intel code and no XPC services. The other folders are for building only.
-    sparkle="$app/Contents/Frameworks/Sparkle.framework"
-    mkdir -p "$app/Contents/Frameworks"
-    ditto --arch arm64 "$bin/Sparkle.framework" "$sparkle"
-    for part in XPCServices Headers PrivateHeaders Modules; do
-        rm -rf "$sparkle/$part" "$sparkle/Versions/B/$part"
-    done
-    mkdir -p "$licenses/Sparkle"
-    cp "$scratch/checkouts/Sparkle/LICENSE" "$licenses/Sparkle"
 fi
 # The licenses of the code that is built into the app ask for this.
 mkdir -p "$licenses/FluidAudio"
@@ -97,15 +76,6 @@ if [ "$edition" = store ]; then
 fi
 options="--timestamp --options runtime"
 [ "$identity" != "-" ] || options=""
-# Sign the inner code first, because each signature covers what is inside.
-for code in "$sparkle/Versions/B/Autoupdate" "$sparkle/Versions/B/Updater.app" "$sparkle"; do
-    codesign --force --sign "$identity" $options "$code"
-done
-# With the hardened runtime, macOS only loads frameworks from the same Apple developer team as the app. A
-# self-signed certificate has no team, so there the app has to go without, or it would not start.
-if codesign --display --verbose "$sparkle" 2>&1 | grep -q "^TeamIdentifier=not set"; then
-    options="${options%--options runtime}"
-fi
 [ "$identity" = "-" ] || options="$options --entitlements $entitlements"
 codesign --force --sign "$identity" $options "$app"
 codesign --verify --deep --strict "$app"

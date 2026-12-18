@@ -4,6 +4,7 @@ import AppKit
 enum AppIdentity {
     static let identifier = Bundle.main.bundleIdentifier ?? "spillquill-development"
 
+    static let website = URL(string: "https://spillquill.joanfabregat.com")!
     static let privacyPolicy = URL(string: "https://github.com/joanfabregat/spillquill/blob/main/docs/PRIVACY.md")!
     /// How the engines were compared.
     static let accuracyTest = URL(string: "https://github.com/joanfabregat/spillquill/blob/main/docs/ACCURACY.md")!

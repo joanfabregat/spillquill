@@ -1,4 +1,5 @@
 import AVFoundation
+import Observation
 
 struct Microphone: Codable, Equatable, Identifiable {
     /// Stays the same when the microphone is unplugged and connected again.
@@ -33,6 +34,7 @@ extension Microphone {
 
 /// The microphone to record with. Only for this app: the Mac's own sound settings stay as they are.
 @MainActor
+@Observable
 final class MicrophoneChoice {
     static let defaultsKey = "microphone"
 

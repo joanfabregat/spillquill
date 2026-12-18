@@ -6,7 +6,6 @@ struct SetupView: View {
     let system: SystemStatus
     let recorder: ShortcutRecorder
     let shortcut: GlobalShortcut
-    let launches: LaunchCounter
     let selectVendor: @MainActor (Vendor) -> Void
     let fix: @MainActor (Problem.Remedy) -> Void
     let finish: @MainActor () -> Void
@@ -16,7 +15,7 @@ struct SetupView: View {
             switch flow.step {
             case .services: ServicesStep(flow: flow, select: selectVendor)
             case .key: KeyStep(system: system, recorder: recorder, shortcut: shortcut, fix: fix)
-            case .trial: TrialStep(flow: flow, system: system, shortcut: shortcut, launches: launches)
+            case .trial: TrialStep(flow: flow, system: system, shortcut: shortcut)
             }
             Spacer(minLength: 0)
             buttons
@@ -324,7 +323,6 @@ private struct TrialStep: View {
     @Bindable var flow: SetupFlow
     let system: SystemStatus
     let shortcut: GlobalShortcut
-    let launches: LaunchCounter
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -349,9 +347,6 @@ private struct TrialStep: View {
             .accessibilityLabel("Text field to try a dictation")
             .onAppear { isFocused = true }
         NoteText("SpillQuill stays in the menu bar, at the top of your screen.")
-        VStack(alignment: .leading, spacing: 6) {
-            LaunchAtLogin(system: system)
-            LaunchCountToggle(launches: launches)
-        }
+        LaunchAtLogin(system: system)
     }
 }

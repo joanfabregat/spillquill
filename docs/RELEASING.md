@@ -1,81 +1,81 @@
 # Releasing
 
-Publishing a GitHub release builds the app, signs it, has Apple notarize it, and adds the `.dmg` to the release. Then it publishes the list of versions in which installed copies look for updates, at <https://joanfabregat.github.io/spillquill/appcast.xml>.
+SpillQuill ships through the Mac App Store only.
+
+Push a signed version tag, such as `v0.1.0-beta.2` or `v0.1.0`. The [TestFlight workflow](../.github/workflows/testflight.yml) runs the tests, builds the [store edition](APP_STORE.md), signs it and sends it to App Store Connect, where it becomes a TestFlight build. It appears there as the plain version, such as 0.1.0, with the number of commits as its build: a tag such as `v0.1.0-beta.2` is a TestFlight build of 0.1.0 too.
+
+Once Apple has processed it, `scripts/testflight.sh` sets the note that testers see, from `macos/WhatToTest.txt`, adds the build to every external TestFlight group, and sends it to Beta App Review. The internal group gets each build by itself.
+
+Nothing is submitted for App Store review automatically: that is done by hand in App Store Connect.
+
+The workflow can also be started by hand for a tag, from the Actions tab or with `gh workflow run testflight.yml --ref v0.1.0-beta.2`. Apple refuses a build number twice, so a second run on the same commit fails to upload.
 
 ## Set up once
 
-Create an environment named `release` in the repository's settings. Under "Deployment branches and tags", allow only tags that match `v*`. Add these secrets to the environment, not to the repository:
+### The app
+
+1. At <https://developer.apple.com/account/resources>, under "Identifiers", open `com.joanfabregat.spillquill`, or register it as an App ID for macOS. Turn on "iCloud" and save.
+2. At <https://appstoreconnect.apple.com>, create a new macOS app with that bundle ID.
+3. Under TestFlight, create the external groups, such as a public beta with a public link. Every build goes to all of them.
+
+### The environment
+
+In the repository's settings, create an environment named `release`. Under "Deployment branches and tags", allow only tags that match `v*`. Its secrets:
 
 | Secret | What it is |
 |---|---|
-| `DEVELOPER_ID_CERTIFICATE` | The "Developer ID Application" certificate with its private key, exported from Keychain Access as `.p12`, in Base64. For the [App Store](APP_STORE.md), the same file also holds the two store certificates |
-| `DEVELOPER_ID_CERTIFICATE_PASSWORD` | The password chosen for that export |
-| `NOTARY_KEY` | The text of an App Store Connect API key (`.p8`) with the Developer role |
-| `NOTARY_KEY_ID` | The ID of that key |
-| `NOTARY_ISSUER_ID` | The issuer ID shown above the list of keys |
-| `PROVISIONING_PROFILE` | The provisioning profile described below, in Base64 |
+| `APP_STORE_P12` | The "Apple Distribution" and "Mac Installer Distribution" certificates with their key, in Base64 |
+| `APP_STORE_P12_PASSWORD` | The password of that file |
+| `STORE_PROVISIONING_PROFILE` | The Mac App Store profile described below, in Base64 |
+| `APPLE_API_KEY_P8` | The text of an App Store Connect API key (`.p8`) with the App Manager role, which may upload builds and manage TestFlight |
+| `APPLE_API_KEY_ID` | The ID of that key |
+| `APPLE_API_ISSUER_ID` | The issuer ID shown above the list of keys |
 
-Never put these in the repository, an issue or a chat. Delete the exported `.p12` afterwards.
+Never put these in the repository, an issue or a chat.
 
-### The profile for iCloud
+### The certificates
 
-Syncing settings needs a provisioning profile, in which Apple allows the app to use iCloud. At <https://developer.apple.com/account/resources>:
-
-1. Under "Identifiers", open `com.joanfabregat.spillquill`, or register it as an App ID for macOS. Turn on "iCloud" and save.
-2. Under "Profiles", create a profile of the type "Developer ID", choose that App ID and the "Developer ID Application" certificate that signs the app, and download it.
-3. Give it to GitHub:
-
-   ```bash
-   base64 -i ~/Downloads/<profile>.provisionprofile | gh secret set PROVISIONING_PROFILE --env release
-   ```
-
-Make a new profile when the certificate changes. The profile contains your team ID, so keep it out of the repository.
-
-### The key for updates
-
-Updates are signed with a key of their own, apart from Apple's. Installed copies use it to check that an update comes from you. Create it once, in Terminal, in this folder:
+Run this in Terminal, in this folder:
 
 ```bash
-scripts/setup-update-key.sh
+scripts/store-certificates.sh
 ```
 
-It creates the key in your login Keychain, gives both parts to GitHub, and never prints the private part. macOS may ask for your Keychain password. At the end it shows a copy in Finder, in case you want a backup, and deletes it once you press Return.
+It writes a certificate request to `~/Downloads` and waits. At <https://developer.apple.com/account/resources>, create an "Apple Distribution" and a "Mac Installer Distribution" certificate from that request, and download both. The script finds them, stores them in the environment with a random password, and deletes the key from your Mac. When they expire, or if the secret is lost, revoke both and run it again.
 
-A backup is optional. If the key is lost, make a new one with the same script: installed copies accept a new key as long as the app is still signed by the same Apple team. Only if both changed at once would everyone have to install the app by hand.
+### The profile
 
-### The page with the list of versions
+Under "Profiles", create a profile of the type "Mac App Store Connect" for `com.joanfabregat.spillquill`, with the "Apple Distribution" certificate made above, and download it. Then:
 
-1. In the repository's settings, under "Pages", choose "GitHub Actions" as the source.
-2. Under "Environments", open `github-pages`. Under "Deployment branches and tags", add a rule for tags that match `v*`, and remove the one for `main`.
+```bash
+base64 -i ~/Downloads/<profile>.provisionprofile | gh secret set STORE_PROVISIONING_PROFILE --env release
+```
 
-## Each release
+Make a new profile when the certificate changes. The profile contains your team ID, so keep it out of the repository, and delete the download.
+
+### The API key
+
+At <https://appstoreconnect.apple.com/access/integrations/api>, create a team key with the App Manager role and download it. Then:
+
+```bash
+gh secret set APPLE_API_KEY_P8 --env release < ~/Downloads/AuthKey_<key ID>.p8
+gh secret set APPLE_API_KEY_ID --env release --body <key ID>
+gh secret set APPLE_API_ISSUER_ID --env release --body <issuer ID>
+```
+
+Apple lets you download the key only once. Delete the download afterwards.
+
+## Each beta
 
 1. Check that the tests pass on `main`.
-2. Create and push a signed tag, such as `v0.1.0-beta.1` or `v0.1.0`.
-3. Publish a GitHub release for it with the list of changes. Mark betas as pre-releases.
-4. Wait for the Release workflow, then install the `.dmg` on a Mac and dictate once.
-5. Open the previous version on a Mac, choose "Check for Updates" under General, and install the update.
-
-The list of changes is shown to people before they update. It is read when the workflow runs, so later edits do not reach them.
-
-If the `package` job fails, fix the cause and run it again from the Actions page. The release has no download until then. If only the `announce` job fails, run just that job again within a week. Until then, the download is there, but nobody is offered the update.
-
-### Betas and stable versions
-
-The list has two entries at most: the newest stable version and the newest beta. Betas are offered only to people who use a beta. A stable version is offered to everyone, so it also moves beta users to stable.
-
-Which version is newer depends on the order in which they are released, not on the version number. So once there is a 0.2.0 beta, do not release 0.1.1: it would replace the beta for the people who use it.
-
-To withdraw a version, release a newer one. Deleting the release only breaks the download.
+2. Update `macos/WhatToTest.txt` if testers should try something new.
+3. Create and push a signed tag, such as `v0.1.0-beta.2`.
+4. Wait for the TestFlight workflow, then install the build with TestFlight and dictate once.
 
 ## Try the packaging locally
 
 ```bash
-scripts/package.sh 0.1.0-beta.1
+scripts/package-store.sh 0.1.0-beta.2
 ```
 
-Without a certificate this only checks that the image can be built. Without `SPARKLE_PUBLIC_KEY` and `SPILLQUILL_PROFILE`, which is the normal case on your own Mac, the app shows nothing about updates or iCloud.
-
-## The Mac App Store edition
-
-See [APP_STORE.md](APP_STORE.md).
+Without certificates this only checks that the package can be built.

@@ -5,26 +5,39 @@ import Observation
 @MainActor
 @Observable
 public final class HistoryStore {
-    public nonisolated static let limit = 5
+    /// The choices offered for how many transcripts to keep.
+    public nonisolated static let limits = [5, 10, 25, 50, 100]
+    public nonisolated static let defaultLimit = 5
     public private(set) var transcripts: [Transcript] = []
+    public private(set) var limit: Int
 
     private let directory: URL
     private var file: URL { directory.appending(path: "history.json") }
 
     /// Creates the directory if needed. A missing or damaged file means an empty history, never a crash.
-    public init(directory: URL) {
+    public init(directory: URL, limit: Int = HistoryStore.defaultLimit) {
         self.directory = directory
+        self.limit = max(1, limit)
         // If this fails, `add` tries again and reports the problem.
         try? PrivateFiles.createDirectory(directory)
         if let data = try? Data(contentsOf: file),
            let saved = try? JSONDecoder().decode([Transcript].self, from: data) {
-            transcripts = Array(saved.prefix(Self.limit))
+            transcripts = Array(saved.prefix(self.limit))
         }
     }
 
     /// Keeps the transcript in memory even if writing to disk throws.
     public func add(_ transcript: Transcript) throws {
-        transcripts = Array(([transcript] + transcripts).prefix(Self.limit))
+        transcripts = Array(([transcript] + transcripts).prefix(limit))
+        try PrivateFiles.createDirectory(directory)
+        try PrivateFiles.replace(file, with: JSONEncoder().encode(transcripts))
+    }
+
+    /// Fewer than before deletes the oldest ones at once.
+    public func setLimit(_ limit: Int) throws {
+        self.limit = max(1, limit)
+        guard transcripts.count > self.limit else { return }
+        transcripts = Array(transcripts.prefix(self.limit))
         try PrivateFiles.createDirectory(directory)
         try PrivateFiles.replace(file, with: JSONEncoder().encode(transcripts))
     }

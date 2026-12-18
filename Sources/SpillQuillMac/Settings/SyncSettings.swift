@@ -5,14 +5,14 @@ struct SyncSettings: View {
     let sync: SettingsSync
 
     var body: some View {
-        Section("iCloud") {
-            Toggle(isOn: isOn) {
-                Text("Sync with your other Macs")
-                NoteText("Keeps your vocabulary, replacements and languages the same on every Mac that uses your Apple "
-                    + "Account. API keys stay on this Mac.")
-            }
-            ErrorText(message: Self.message(for: sync.problem))
+        Toggle(isOn: isOn) {
+            IconLabel(
+                "Sync with iCloud", symbol: "icloud.fill", color: .blue,
+                note: "Keeps your personal dictionary, replacements and languages the same on every Mac that uses "
+                    + "your Apple Account. API keys stay on this Mac."
+            )
         }
+        ErrorText(message: Self.message(for: sync.problem))
     }
 
     static func message(for problem: SettingsSync.Problem?) -> String? {

@@ -118,17 +118,6 @@ struct MicrosoftTranscriberTests {
         #expect(StubProtocol.received.first.map { $0.body.range(of: Data("locales".utf8)) == nil } == true)
     }
 
-    @Test func hidesSwearWordsOnlyWhenAsked() async throws {
-        _ = try await transcribe(
-            .http(200, #"{"combinedPhrases":[{"text":"Hello"}]}"#), options: .init(hidesSwearWords: true)
-        )
-        let sent = try #require(StubProtocol.received.first)
-        let type = try #require(sent.request.value(forHTTPHeaderField: "Content-Type"))
-        let parts = try #require(FormPart.parse(sent.body, contentType: type))
-        let definition = try #require(try JSONSerialization.jsonObject(with: parts[0].body) as? [String: Any])
-        #expect(definition["profanityFilterMode"] as? String == "Masked")
-    }
-
     @Test func mapsAnswers() async {
         for (status, body, expected) in [
             (401, "", TranscriptionError.invalidAPIKey), (400, "", .requestRejected),
