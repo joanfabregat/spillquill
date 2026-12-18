@@ -106,7 +106,13 @@ if [ "${SPILLQUILL_SAVE_LAYOUT:-}" = 1 ]; then
     echo "Saved the layout as macos/dmg/DS_Store"
 fi
 rm -rf "$mount/.fseventsd" "$mount/.Trashes"
-hdiutil detach -quiet "$mount"
+# Spotlight or Finder may still be reading the disk, and then macOS refuses to let go of it for a moment.
+tries=1
+until hdiutil detach -quiet "$mount"; do
+    [ "$tries" -lt 10 ] || { echo "The disk image stayed busy" >&2; exit 1; }
+    tries=$((tries + 1))
+    sleep 3
+done
 hdiutil convert -quiet "$work/rw.dmg" -format UDZO -imagekey zlib-level=9 -o "$image"
 
 if [ "$identity" = "-" ]; then
