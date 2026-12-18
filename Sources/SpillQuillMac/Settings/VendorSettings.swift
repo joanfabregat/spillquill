@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 import SpillQuillCore
 
-/// What the Engine page shows.
+/// What the Dictation Engine page shows.
 @MainActor
 @Observable
 final class VendorSetup {
@@ -30,6 +30,10 @@ final class VendorSetup {
         Vendor.byAccuracy(Vendor.allCases.filter { $0 == .parakeet ? parakeet != nil : apiKey($0) != nil })
     }
 
+    func toggle(_ vendor: Vendor) {
+        if open.contains(vendor) { open.remove(vendor) } else { open.insert(vendor) }
+    }
+
     func apiKey(_ vendor: Vendor) -> APIKeyModel? { apiKeys.first { $0.vendor == vendor } }
 
     func state(_ vendor: Vendor) -> State {
@@ -52,67 +56,72 @@ struct VendorSettings: View {
     let select: @MainActor (Vendor) -> Void
 
     var body: some View {
-        let choice = setup.choice
         Form {
-            if choice.ready.count > 1 {
-                Section {
-                    Picker("Transcribe with", selection: Binding(get: { choice.current }, set: { if let new = $0 { select(new) } })) {
-                        ForEach(choice.inOrder) { Text($0.name).tag(Optional($0)) }
-                    }
-                    NoteText("You can also switch in the menu bar.")
-                }
-            }
-            Section("Accuracy") {
-                ForEach(Vendor.byAccuracy(Vendor.allCases)) { vendor in
-                    LabeledContent(vendor.name) {
-                        let percent = vendor.measuredAccuracy?.formatted(.percent.precision(.fractionLength(1)))
-                        Text(percent ?? "Not tested yet").monospacedDigit()
-                    }
-                }
-                AccuracyNote()
-            }
             Section("Engines") {
                 ForEach(setup.vendors) { vendor in
-                    DisclosureGroup(isExpanded: $setup.open.contains(vendor)) {
-                        // Unlike a section, a disclosure group neither spaces nor aligns its content.
-                        VStack(alignment: .leading, spacing: 12) { details(vendor) }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 8)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(vendor.name)
-                                Text(vendor.modelName).font(.callout).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            StateBadge(state: setup.state(vendor))
+                    VStack(alignment: .leading, spacing: 0) {
+                        row(vendor)
+                        if setup.open.contains(vendor) {
+                            // Lined up with the name, past the round button.
+                            VStack(alignment: .leading, spacing: 12) { details(vendor) }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.leading, 30)
+                                .padding(.vertical, 10)
                         }
                     }
                 }
             }
+            Section { AccuracyNote() }
         }
         .formStyle(.grouped)
+    }
+
+    /// The round button picks the engine, a click on the name shows its details.
+    private func row(_ vendor: Vendor) -> some View {
+        let choice = setup.choice
+        let isCurrent = vendor == choice.current
+        let isOpen = setup.open.contains(vendor)
+        return HStack(spacing: 12) {
+            Button { select(vendor) } label: {
+                Image(systemName: isCurrent ? "largecircle.fill.circle" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isCurrent ? Color.accentColor : .secondary)
+            }
+            .buttonStyle(.plain)
+            .disabled(!choice.ready.contains(vendor))
+            .accessibilityLabel("Use \(vendor.name)")
+            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            Button { setup.toggle(vendor) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(vendor.name)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    }
+                    Text(vendor.modelName).font(.callout).foregroundStyle(.secondary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(isOpen ? "Hides the details" : "Shows the details")
+            Spacer()
+            Text(vendor.accuracyLabel)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            StateBadge(state: setup.state(vendor))
+        }
+        .padding(.vertical, 2)
     }
 
     @ViewBuilder private func details(_ vendor: Vendor) -> some View {
         if let apiKey = setup.apiKey(vendor) {
             APIKeyDetails(apiKey: apiKey, choice: setup.choice)
-            if vendor == .microsoft { SwearWordsToggle(settings: setup.settings) }
         } else if let parakeet = setup.parakeet {
             ParakeetDetails(model: parakeet, choice: setup.choice, settings: setup.settings)
         }
-    }
-}
-
-private struct SwearWordsToggle: View {
-    let settings: AppSettings
-
-    var body: some View {
-        Toggle("Hide swear words", isOn: Binding(
-            get: { settings.hidesSwearWords }, set: { settings.setHidesSwearWords($0) }
-        ))
-        .toggleStyle(.checkbox)
-        NoteText("Microsoft replaces them with asterisks. The other engines always write what you said.")
     }
 }
 
@@ -134,15 +143,6 @@ private struct StateBadge: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 3)
             .background(color.opacity(state == .missing ? 0.15 : 0.35), in: .capsule)
-    }
-}
-
-private extension Binding where Value == Set<Vendor> {
-    @MainActor func contains(_ vendor: Vendor) -> Binding<Bool> {
-        Binding<Bool>(
-            get: { wrappedValue.contains(vendor) },
-            set: { if $0 { wrappedValue.insert(vendor) } else { wrappedValue.remove(vendor) } }
-        )
     }
 }
 
@@ -280,7 +280,7 @@ extension Vendor {
     /// What the user agrees to with the first key.
     var sendingNotice: String {
         "When you use this service, SpillQuill sends it the audio of each dictation, your languages and your "
-            + "vocabulary, to turn your speech into text. \(name) handles them under its own terms."
+            + "personal dictionary, to turn your speech into text. \(name) handles them under its own terms."
     }
 
     fileprivate var keyPrompt: String {

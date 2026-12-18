@@ -222,19 +222,6 @@ final class FakeKeyboard: PasteKeyboard {
 }
 #endif
 
-@MainActor
-final class FakeUpdateInstaller: UpdateInstalling {
-    var onResult: (@MainActor (UpdateResult) -> Void)?
-    var isBusy = false
-    /// For each time it looked, whether that included skipped versions.
-    var checks: [Bool] = []
-    var installs = 0
-
-    func check(includingSkipped: Bool) { checks.append(includingSkipped) }
-    func install() { installs += 1 }
-    func finish(_ result: UpdateResult) { onResult?(result) }
-}
-
 /// Lets other main actor work run until the condition holds. Returns false after about five seconds.
 @MainActor
 func eventually(_ condition: () -> Bool) async -> Bool {

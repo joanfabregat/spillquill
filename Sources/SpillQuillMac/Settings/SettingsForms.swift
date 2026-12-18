@@ -129,9 +129,30 @@ final class HistoryForm {
     var asksToClear = false
     private(set) var errorMessage: String?
     private let history: HistoryStore
+    private let defaults: UserDefaults
+    private static let limitKey = "historyLimit"
 
-    init(history: HistoryStore) {
+    init(history: HistoryStore, defaults: UserDefaults = .standard) {
         self.history = history
+        self.defaults = defaults
+    }
+
+    /// One of the offered choices, or the default.
+    static func savedLimit(in defaults: UserDefaults) -> Int {
+        let saved = defaults.integer(forKey: limitKey)
+        return HistoryStore.limits.contains(saved) ? saved : HistoryStore.defaultLimit
+    }
+
+    var limit: Int { history.limit }
+
+    func setLimit(_ limit: Int) {
+        defaults.set(limit, forKey: Self.limitKey)
+        do {
+            try history.setLimit(limit)
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     var isEmpty: Bool { history.transcripts.isEmpty }

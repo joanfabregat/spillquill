@@ -20,6 +20,18 @@ struct HistoryStoreTests {
         #expect(try !String(contentsOf: file, encoding: .utf8).contains(#""text":"2""#))
     }
 
+    @Test func keepsAsManyAsTheUserChose() throws {
+        let history = HistoryStore(directory: directory, limit: 10)
+        for number in 1...12 { try history.add(Transcript(text: "\(number)")) }
+        #expect(history.transcripts.count == 10)
+        try history.setLimit(5)
+        #expect(history.transcripts.map(\.text) == ["12", "11", "10", "9", "8"])
+        #expect(HistoryStore(directory: directory, limit: 10).transcripts.count == 5)
+        try history.setLimit(25)
+        try history.add(Transcript(text: "13"))
+        #expect(history.transcripts.count == 6)
+    }
+
     @Test func onlyTheUserCanOpenTheFiles() throws {
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755]

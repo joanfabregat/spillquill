@@ -1,7 +1,7 @@
 import AppKit
 
 // SpillQuill comes in two editions. The full one uses the Accessibility permission to type the text and to find the
-// cursor, and updates itself. The Mac App Store does not accept that, so its edition leaves the code out. Build that
+// cursor. The Mac App Store does not accept that, so its edition leaves the code out. Build that
 // one with `swift build --disable-default-traits`. What differs is here. The files that only the full edition needs
 // are skipped whole.
 
@@ -11,8 +11,6 @@ import AppKit
 enum Edition {
     static var usesAccessibility: Bool { false }
     static var isAccessibilityAllowed: Bool { false }
-    /// Apple wants people to agree first.
-    static var countsLaunchesByDefault: Bool { false }
 
     /// Completes "Hold the key, speak, and let go: …".
     static let result = "the text is on the clipboard, and Command-V pastes it."
@@ -25,9 +23,6 @@ enum Edition {
         throw ShortcutError.unavailable
     }
 
-    /// The App Store installs the updates.
-    @MainActor static func makeUpdates(gate: RelaunchGate) -> Updates? { nil }
-
     /// Always unknown, which puts the bubble at the bottom of the screen.
     static func locateCursor(frontApp: pid_t?) -> CGRect? { nil }
 }
@@ -38,7 +33,6 @@ enum Edition {
 enum Edition {
     static var usesAccessibility: Bool { true }
     static var isAccessibilityAllowed: Bool { AXIsProcessTrusted() }
-    static var countsLaunchesByDefault: Bool { true }
 
     /// Completes "Hold the key, speak, and let go: …".
     static let result = "the text appears at your cursor."
@@ -61,8 +55,6 @@ enum Edition {
         guard key.start() else { throw ShortcutError.unavailable }
         return { key.stop() }
     }
-
-    @MainActor static func makeUpdates(gate: RelaunchGate) -> Updates? { SparkleUpdater.makeUpdates(gate: gate) }
 
     static func locateCursor(frontApp: pid_t?) -> CGRect? { TextCursor.locate(frontApp: frontApp) }
 }

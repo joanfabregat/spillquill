@@ -1,0 +1,102 @@
+name: TestFlight
+
+# Sends each version tag, such as v0.1.0-beta.2, to App Store Connect as a TestFlight build: the Mac App Store is the
+# only way SpillQuill ships. Once Apple has processed it, the build goes to the external groups through Beta App
+# Review. The note testers see is macos/WhatToTest.txt.
+# Nothing is submitted for App Store review: that stays a decision made by hand in App Store Connect.
+# It can also be started by hand on a tag: gh workflow run testflight.yml --ref v0.1.0-beta.2
+# See docs/RELEASING.md.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: testflight
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+  SPILLQUILL_EDITION: store
+
+jobs:
+  upload:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    # Holds the signing secrets. Only version tags may use it.
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # The build number is the number of commits.
+
+      - name: Read the version from the tag
+        run: |
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "Choose a tag such as v0.1.0-beta.2 or v1.0.0." >&2
+            exit 1
+          fi
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+
+      - run: scripts/test.sh
+
+      # One file holds the key and both certificates: Apple Distribution signs the app, and the installer
+      # certificate the package. scripts/store-certificates.sh makes it.
+      - name: Import the certificates
+        env:
+          P12: ${{ secrets.APP_STORE_P12 }}
+          P12_PASSWORD: ${{ secrets.APP_STORE_P12_PASSWORD }}
+        run: |
+          umask 077
+          [ -n "$P12" ] || { echo "Set the signing secrets first. See docs/RELEASING.md." >&2; exit 1; }
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          base64 --decode <<<"$P12" > "$RUNNER_TEMP/certificates.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificates.p12" -k "$keychain" -P "$P12_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/productbuild
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/certificates.p12"
+          identity() { security find-identity -v "$keychain" | sed -n "s/.*\"\($1[^\"]*\)\"/\1/p" | head -1; }
+          sign="$(identity "Apple Distribution")"
+          installer="$(identity "3rd Party Mac Developer Installer")"
+          [ -n "$installer" ] || installer="$(identity "Mac Installer Distribution")"
+          [ -n "$sign" ] && [ -n "$installer" ] \
+            || { echo "APP_STORE_P12 must hold both App Store certificates" >&2; exit 1; }
+          echo "SPILLQUILL_SIGN_IDENTITY=$sign" >> "$GITHUB_ENV"
+          echo "SPILLQUILL_INSTALLER_IDENTITY=$installer" >> "$GITHUB_ENV"
+
+      - name: Build and upload
+        env:
+          PROFILE: ${{ secrets.STORE_PROVISIONING_PROFILE }}
+          ASC_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          umask 077
+          [ -n "$PROFILE" ] && [ -n "$ASC_KEY_P8" ] \
+            || { echo "Set the profile and API key secrets first. See docs/RELEASING.md." >&2; exit 1; }
+          export SPILLQUILL_PROFILE="$RUNNER_TEMP/store.provisionprofile" SPILLQUILL_BUILD="$BUILD"
+          # altool reads the key from a folder, under the name Apple gives it.
+          keys="$RUNNER_TEMP/private_keys"
+          trap 'rm -rf "$SPILLQUILL_PROFILE" "$keys"' EXIT
+          mkdir -p "$keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$keys/AuthKey_$ASC_KEY_ID.p8"
+          base64 --decode <<<"$PROFILE" > "$SPILLQUILL_PROFILE"
+          scripts/package-store.sh "$VERSION"
+          package="build/store/SpillQuill-${VERSION%%-*}.pkg"
+          API_PRIVATE_KEYS_DIR="$keys" xcrun altool --upload-app --type macos --file "$package" \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
+          # Then to the external groups, such as a public beta.
+          ASC_KEY="$keys/AuthKey_$ASC_KEY_ID.p8" VERSION="${VERSION%%-*}" scripts/testflight.sh
+
+      - name: Remove the certificates
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

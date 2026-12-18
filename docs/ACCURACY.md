@@ -5,9 +5,9 @@ SpillQuill shows how accurate each engine was in a test we ran in December 2026.
 | Engine | Accuracy |
 |---|---|
 | Microsoft (MAI-Transcribe) | 99.2% |
+| Google (Gemini) | 97.3% |
 | OpenAI (GPT Transcribe) | 95.9% |
 | Parakeet, on your Mac | 94.4% |
-| Google (Gemini) | Not tested yet |
 
 ## The recordings
 
@@ -20,11 +20,12 @@ SpillQuill shows how accurate each engine was in a test we ran in December 2026.
 
 - Each engine got the same recordings, in the format SpillQuill sends it, and was told the language.
 - Accuracy is the share of words that came out right. We count every word that is missing, added or wrong, and ignore capital letters and punctuation.
+- If an engine returned nothing, every word of that recording counts as missing. This happened once, to Google, on a French recording with another voice in the background.
 - A number written in digits counts as right, so "thirty" and "30" are the same word.
 
 ## What the numbers do and do not say
 
 - Computer voices are clearer than people, so you will see more mistakes with your own voice, with every engine. Read the numbers as a ranking, not as a promise.
-- The difference between Microsoft and the others is far larger than chance. The difference between OpenAI and Parakeet is smaller but also real.
-- Most of Parakeet's mistakes are on unusual words, such as the name of a drug. Adding them under **Vocabulary** helps every engine.
+- Microsoft is ahead of every other engine by more than chance, and Google is ahead of Parakeet. Google and OpenAI are close: their gap could be chance.
+- Most of Parakeet's mistakes are on unusual words, such as the name of a drug. Adding them under **Personal Dictionary** helps every engine.
 - Engines change over time, so we will run the test again from time to time.

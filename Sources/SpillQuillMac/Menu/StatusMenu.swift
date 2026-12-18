@@ -10,6 +10,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         var discard: @MainActor (Recording) -> Void
         var fix: @MainActor (Problem.Remedy) -> Void
         var openWindow: @MainActor () -> Void
+        var openAbout: @MainActor () -> Void
         var quit: @MainActor () -> Void
     }
 
@@ -17,26 +18,26 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     private let controller: DictationController
     private let history: HistoryStore
+    private let usage: UsageStore
     private let recordings: any RecordingLibrary
     private let shortcut: GlobalShortcut
     private let microphone: MicrophoneChoice
     private let vendors: VendorChoice
-    private let updates: Updates?
     private let actions: Actions
     private var isOpen = false
 
     init(
-        controller: DictationController, history: HistoryStore, recordings: any RecordingLibrary,
-        shortcut: GlobalShortcut, microphone: MicrophoneChoice, vendors: VendorChoice, updates: Updates?,
+        controller: DictationController, history: HistoryStore, usage: UsageStore, recordings: any RecordingLibrary,
+        shortcut: GlobalShortcut, microphone: MicrophoneChoice, vendors: VendorChoice,
         actions: Actions
     ) {
         self.controller = controller
         self.history = history
+        self.usage = usage
         self.recordings = recordings
         self.shortcut = shortcut
         self.microphone = microphone
         self.vendors = vendors
-        self.updates = updates
         self.actions = actions
         super.init()
         menu.autoenablesItems = false
@@ -57,33 +58,43 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     func rebuild() {
         menu.removeAllItems()
-        addStatus()
-        menu.addItem(.separator())
-        addDictation()
-        menu.addItem(.separator())
+        trailingTab = MenuPanels.trailingTab(withSubmenus: entries.contains { if case .failed = $0 { true } else { false } })
+        addHeader()
+        addToday()
         addTranscripts()
-        addMicrophones()
         addVendors()
+        addMicrophones()
         menu.addItem(.separator())
-        addUpdate()
-        add("Open SpillQuill…", key: "o", modifiers: .command) { [actions] in actions.openWindow() }
-        add("Quit SpillQuill", key: "q", modifiers: .command) { [actions] in actions.quit() }
+        // The icons go in the check mark column, so that the titles stay lined up with the others.
+        addWithShortcut("Open SpillQuill…", key: "o", shown: "⌘O") { [actions] in actions.openWindow() }
+            .offStateImage = MenuPanels.mark("macwindow")
+        add("About SpillQuill") { [actions] in actions.openAbout() }.offStateImage = MenuPanels.mark("info.circle")
+        addWithShortcut("Quit SpillQuill", key: "q", shown: "⌘Q") { [actions] in actions.quit() }
+            .offStateImage = MenuPanels.mark("power")
     }
 
     // MARK: - Sections
 
-    private func addStatus() {
+    private func addHeader() {
         let keys = shortcut.current.textInSentence
-        let status = switch controller.state {
-        case .idle: "Hold \(keys) to dictate, or press it twice to keep recording."
-        case .askingPermission: "Waiting for microphone permission…"
-        case .recording: "Recording. Press Escape to cancel."
-        case .transcribing: "Transcribing…"
+        let (badge, hint): (MenuHeader.Badge, String) = switch controller.state {
+        case .idle: (
+                controller.problem == nil ? .ready : .problem,
+                "Hold \(keys) to dictate · press twice for hands-free"
+            )
+        case .askingPermission: (.waiting, "Waiting for microphone permission…")
+        case .recording: (.recording, "Press \(keys) again to stop, or Escape to cancel.")
+        case .transcribing: (.transcribing, "Your text is on its way.")
         }
-        addText(status)
+        menu.addItem(MenuPanels.item(MenuHeader(badge: badge, hint: hint)))
+        if controller.state == .recording {
+            add("Stop Dictation") { [controller] in controller.toggle() }
+            addWithShortcut("Cancel Recording", key: "\u{1B}", modifiers: [], shown: "esc") { [controller] in
+                controller.cancel()
+            }
+        }
         if let notice = controller.notice { addText(notice) }
         if let problem = controller.problem {
-            menu.addItem(.separator())
             addText(problem.message)
             if let remedy = problem.remedy {
                 add("\(remedy.buttonTitle)…") { [actions] in actions.fix(remedy) }
@@ -91,24 +102,23 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
     }
 
-    private func addDictation() {
-        let isRecording = controller.state == .recording
-        add(
-            isRecording ? "Stop Dictation" : "Start Dictation",
-            isEnabled: isRecording || controller.state == .idle
-        ) { [controller] in controller.toggle() }
-        if isRecording {
-            add("Cancel Recording", key: "\u{1B}") { [controller] in controller.cancel() }
-        }
+    private func addToday() {
+        let today = UsageReport(usage.entries, period: .today)
+        menu.addItem(.separator())
+        menu.addItem(MenuPanels.item(TodayCard(
+            words: today.words,
+            week: UsageReport(usage.entries, period: .week).bars,
+            speaking: UsageReport.duration(today.seconds),
+            saved: UsageReport.duration(today.secondsSaved)
+        )))
     }
-
     /// The check mark says which microphone is used, a click changes it.
     private func addMicrophones() {
         menu.addItem(.separator())
-        menu.addItem(.sectionHeader(title: "Microphone"))
+        menu.addItem(MenuPanels.section("Microphone", symbol: "mic.fill", color: .red))
         let connected = microphone.connected
         if connected.isEmpty, microphone.systemDefault == nil { return addText("No microphone found") }
-        addMicrophone("System Default" + (microphone.systemDefault.map { " (\($0.name))" } ?? ""), nil)
+        addMicrophone("System Default", detail: microphone.systemDefault?.name, nil)
         for connected in connected { addMicrophone(connected.name, connected) }
         // The selection is kept for when it comes back. Until then the default is used, so that has the check mark.
         if let selected = microphone.selected, microphone.connectedSelection == nil {
@@ -116,31 +126,42 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
     }
 
-    private func addMicrophone(_ name: String, _ choice: Microphone?) {
+    private func addMicrophone(_ name: String, detail: String? = nil, _ choice: Microphone?) {
         // A recording cannot change microphones halfway.
         let item = add(MenuText.title(for: name), isEnabled: controller.state != .recording) { [microphone] in
             microphone.select(choice)
         }
+        if let detail { item.attributedTitle = Self.title(name, detail: detail, tab: trailingTab) }
         item.state = microphone.connectedSelection?.id == choice?.id ? .on : .off
     }
 
-    /// Only when there is something to choose.
+    /// The engines that are set up, with how accurate each one was in our test.
     private func addVendors() {
-        guard vendors.ready.count > 1 else { return }
+        guard !vendors.ready.isEmpty else { return }
         menu.addItem(.separator())
-        menu.addItem(.sectionHeader(title: "Transcribe With"))
-        for vendor in vendors.inOrder {
+        menu.addItem(MenuPanels.section("Dictation Engine", symbol: "waveform", color: .purple))
+        // In the same order as on the Dictation Engine page.
+        for vendor in Vendor.byAccuracy(vendors.inOrder) {
             // A recording that was already sent cannot change vendors.
-            let item = add(
-                "\(vendor.name) (\(vendor.modelName))", isEnabled: controller.state != .transcribing
-            ) { [actions] in actions.selectVendor(vendor) }
+            let item = add(vendor.name, isEnabled: controller.state != .transcribing) { [actions] in
+                actions.selectVendor(vendor)
+            }
+            if let accuracy = vendor.measuredAccuracy {
+                item.attributedTitle = Self.title(
+                    vendor.name, detail: vendor == .parakeet ? "on this Mac" : nil,
+                    trailing: accuracy.formatted(.percent.precision(.fractionLength(1))),
+                    tab: trailingTab
+                )
+            }
+            item.toolTip = "\(vendor.modelName), \(vendor.accuracyLabel) in our test"
             item.state = vendor == vendors.current ? .on : .off
         }
     }
 
     private func addTranscripts() {
-        menu.addItem(.sectionHeader(title: "Recent Transcripts"))
-        let entries = TranscriptEntry.list(history.transcripts, failed: recordings.pending).prefix(TranscriptEntry.menuLimit)
+        menu.addItem(.separator())
+        menu.addItem(MenuPanels.section("Recent Transcripts · click to copy", symbol: "text.bubble.fill", color: .blue))
+        let entries = self.entries
         if entries.isEmpty { return addText("No transcripts yet") }
         for entry in entries {
             switch entry {
@@ -150,18 +171,23 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
     }
 
+    private var entries: ArraySlice<TranscriptEntry> {
+        TranscriptEntry.list(history.transcripts, failed: recordings.pending).prefix(TranscriptEntry.menuLimit)
+    }
+
     private func addTranscript(_ transcript: Transcript) {
-        let item = add(MenuText.title(for: transcript.text)) { [actions] in actions.copy(transcript.text) }
+        let time = Self.time(transcript.createdAt)
+        let title = Self.fitting(MenuText.title(for: transcript.text), before: time, tab: trailingTab)
+        let item = add(title) { [actions] in actions.copy(transcript.text) }
+        item.attributedTitle = Self.title(title, trailing: time, tab: trailingTab)
         item.toolTip = transcript.text
         item.setAccessibilityHelp("Copies the full transcript")
     }
 
     private func addFailed(_ recording: Recording) {
-        let time = recording.createdAt.formatted(
-            date: Calendar.current.isDateInToday(recording.createdAt) ? .omitted : .abbreviated, time: .shortened
-        )
+        let time = Self.time(recording.createdAt)
         let item = NSMenuItem(title: "Failed recording, \(time)", action: nil, keyEquivalent: "")
-        item.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Failed")
+        item.offStateImage = MenuPanels.mark("exclamationmark.triangle")
         let isIdle = controller.state == .idle
         let choices = NSMenu()
         choices.autoenablesItems = false
@@ -171,12 +197,41 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(item)
     }
 
-    private func addUpdate() {
-        guard let updates, let version = updates.available else { return }
-        add("Update to \(version)…", isEnabled: updates.status != .checking) { updates.install() }
+    // MARK: - Items
+
+    private static func time(_ date: Date) -> String {
+        date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
     }
 
-    // MARK: - Items
+    /// A gray detail after the title, and a gray figure lined up on the right edge of the menu.
+    private static func title(
+        _ title: String, detail: String? = nil, trailing: String? = nil, tab: Double
+    ) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.tabStops = [NSTextTab(textAlignment: .right, location: tab)]
+        let plain: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: style]
+        var gray = plain
+        gray[.foregroundColor] = NSColor.secondaryLabelColor
+        let text = NSMutableAttributedString(string: title, attributes: plain)
+        if let detail { text.append(NSAttributedString(string: " · \(detail)", attributes: gray)) }
+        if let trailing { text.append(NSAttributedString(string: "\t\(trailing)", attributes: gray)) }
+        return text
+    }
+
+    private static var font: NSFont { .menuFont(ofSize: 0) }
+
+    /// Shortens the title until it ends well before the figure on its right.
+    static func fitting(_ title: String, before trailing: String, tab: Double = MenuPanels.trailingTab()) -> String {
+        let room = tab - width(trailing) - 16
+        guard width(title) > room else { return title }
+        var kept = Substring(title)
+        while !kept.isEmpty, width(kept.trimmingCharacters(in: .whitespaces) + "…") > room { kept = kept.dropLast() }
+        return kept.trimmingCharacters(in: .whitespaces) + "…"
+    }
+
+    private static func width(_ text: String) -> Double {
+        (text as NSString).size(withAttributes: [.font: font]).width
+    }
 
     private func addText(_ text: String) {
         let item = NSMenuItem()
@@ -186,6 +241,24 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         )
         item.isEnabled = false
         menu.addItem(item)
+    }
+
+    /// Where the figures on the right end. Set on each rebuild, as it depends on whether a submenu is shown.
+    private var trailingTab = MenuPanels.trailingTab()
+
+    /// The shortcut is written as gray text on the right, like the times, and works through a hidden item: a menu
+    /// that shows a shortcut keeps a column for it, which would push the times away from the right edge.
+    @discardableResult
+    private func addWithShortcut(
+        _ title: String, key: String, modifiers: NSEvent.ModifierFlags = .command, shown: String,
+        action: @escaping @MainActor () -> Void
+    ) -> NSMenuItem {
+        let item = add(title, action: action)
+        item.attributedTitle = Self.title(title, trailing: shown, tab: trailingTab)
+        let hidden = add(title, key: key, modifiers: modifiers, action: action)
+        hidden.isHidden = true
+        hidden.allowsKeyEquivalentWhenHidden = true
+        return item
     }
 
     @discardableResult

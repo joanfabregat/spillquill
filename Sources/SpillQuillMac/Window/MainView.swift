@@ -14,9 +14,8 @@ struct MainView: View {
     let shortcut: GlobalShortcut
     let vendors: VendorSetup
     let sync: SettingsSync?
-    let updates: Updates?
-    let launches: LaunchCounter
     let icons: MenuBarIconChoice
+    let microphone: MicrophoneChoice
     let selectVendor: @MainActor (Vendor) -> Void
     let fix: @MainActor (Problem.Remedy) -> Void
 
@@ -49,9 +48,10 @@ struct MainView: View {
         case .transcripts: TranscriptsView(model: transcripts, history: history, shortcut: shortcut)
         case .statistics: StatisticsView(model: statistics)
         case .general:
-            GeneralSettings(
-                system: system, recorder: recorder, shortcut: shortcut, sync: sync, updates: updates,
-                icons: icons, fix: fix
+            GeneralSettings(system: system, sync: sync, icons: icons)
+        case .dictation:
+            DictationSettings(
+                system: system, recorder: recorder, shortcut: shortcut, microphone: microphone, fix: fix
             )
         case .vendors:
             VendorSettings(setup: vendors, select: selectVendor)
@@ -59,9 +59,9 @@ struct MainView: View {
         case .vocabulary: VocabularySettings(form: vocabulary)
         case .replacements: ReplacementSettings(form: replacements)
         case .privacy: PrivacySettings(
-                form: history, vendor: vendors.choice.current, usesICloud: sync?.isOn ?? false,
-                launches: launches
+                form: history, vendor: vendors.choice.current, usesICloud: sync?.isOn ?? false
             )
+        case .permissions: PermissionSettings(system: system, fix: fix)
         }
     }
 }

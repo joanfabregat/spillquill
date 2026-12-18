@@ -53,13 +53,19 @@ extension Vendor {
     public var measuredAccuracy: Double? {
         switch self {
         case .microsoft: 0.992
+        case .google: 0.973
         case .openAI: 0.959
         case .parakeet: 0.944
-        case .google: nil
         }
     }
 
     /// For example "99.2% accurate in our test".
+    /// Short, for a row: "99.2% accurate".
+    public var accuracyLabel: String {
+        guard let measuredAccuracy else { return "Not tested yet" }
+        return "\(measuredAccuracy.formatted(.percent.precision(.fractionLength(1)))) accurate"
+    }
+
     public var accuracyText: String {
         guard let measuredAccuracy else { return "Not tested yet" }
         return "\(measuredAccuracy.formatted(.percent.precision(.fractionLength(1)))) accurate in our test"

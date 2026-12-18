@@ -23,28 +23,30 @@ struct MenuTests {
         var texts: [String] = []
     }
 
-    private func makeMenu(copied: Copied = Copied(), updates: Updates? = nil) -> (StatusMenu, DictationController) {
+    private func makeMenu(copied: Copied = Copied()) -> (StatusMenu, DictationController) {
         let controller = DictationController(services: .init(
             recordingFormat: { .m4a }, microphone: FakeMicrophone(), recorder: FakeRecorder(), recordings: recordings,
             processor: FakeProcessor(recordings: recordings, log: log), output: FakeOutput(log: log),
             cancelKey: FakeCancelKey(), beep: {}
         ))
         let menu = StatusMenu(
-            controller: controller, history: history, recordings: recordings,
+            controller: controller, history: history,
+            usage: UsageStore(directory: directory.url.appending(path: "usage")), recordings: recordings,
             shortcut: GlobalShortcut(defaults: storage.defaults, hotKeys: FakeHotKeys()),
             microphone: MicrophoneChoice(defaults: storage.defaults, microphones: microphones),
-            vendors: vendors, updates: updates,
+            vendors: vendors,
             actions: .init(
-                copy: { copied.texts.append($0) }, selectVendor: { [vendors] in vendors.select($0) }, discard: { _ in }, fix: { _ in }, openWindow: {}, quit: {}
+                copy: { copied.texts.append($0) }, selectVendor: { [vendors] in vendors.select($0) }, discard: { _ in }, fix: { _ in }, openWindow: {}, openAbout: {}, quit: {}
             )
         )
         menu.rebuild()
         return (menu, controller)
     }
 
-    @Test func offersVendorsOnlyWhenThereIsAChoice() throws {
+    @Test func listsTheEnginesThatAreReady() throws {
         let (menu, _) = makeMenu()
-        #expect(!menu.menu.items.contains { $0.title == "Transcribe With" })
+        #expect(menu.menu.items.contains { $0.title == "Dictation Engine" })
+        #expect(!menu.menu.items.contains { $0.title.hasPrefix("Parakeet") })
         vendors.add(.parakeet)
         menu.rebuild()
         func item(_ name: String) throws -> NSMenuItem {
@@ -60,23 +62,6 @@ struct MenuTests {
         #expect(try item("Parakeet").state == .on)
     }
 
-    @Test func offersAnUpdateOnceThereIsOne() throws {
-        let installer = FakeUpdateInstaller()
-        let updates = Updates(version: "0.1.0", installer: installer, defaults: storage.defaults)
-        let (menu, _) = makeMenu(updates: updates)
-        func item() -> NSMenuItem? {
-            menu.rebuild()
-            return menu.menu.items.first { $0.title.hasPrefix("Update") }
-        }
-        #expect(item() == nil)
-        updates.checkNow()
-        installer.finish(.available("0.2.0"))
-        let update = try #require(item())
-        #expect(update.title == "Update to 0.2.0…")
-        _ = (update.target as? NSObject)?.perform(update.action)
-        #expect(installer.installs == 1)
-    }
-
     @Test func shortTitlesStayAsTheyAre() {
         #expect(MenuText.title(for: "Hello there") == "Hello there")
         #expect(MenuText.title(for: String(repeating: "a", count: 50)).count == 50)
@@ -90,6 +75,14 @@ struct MenuTests {
         #expect(MenuText.title(for: String(repeating: "👩‍👩‍👧", count: 60)).count == 50)
     }
 
+    @Test func longTranscriptsStopBeforeTheirTime() {
+        let long = String(repeating: "word ", count: 30)
+        let fitted = StatusMenu.fitting(long, before: "18:00")
+        #expect(fitted.hasSuffix("…"))
+        #expect(fitted.count < long.count)
+        #expect(StatusMenu.fitting("Short", before: "18:00") == "Short")
+    }
+
     @Test func longMessagesAreWrapped() {
         #expect(MenuText.wrapped("aa bb cc", width: 5) == "aa bb\ncc")
         #expect(MenuText.wrapped("aaaaaaaa b", width: 5) == "aaaaaaaa\nb")
@@ -99,6 +92,17 @@ struct MenuTests {
         let (menu, _) = makeMenu()
         #expect(menu.menu.items.contains { $0.title == "No transcripts yet" && !$0.isEnabled })
         #expect(!menu.menu.items.contains { $0.title.contains("Failed Recording") })
+    }
+
+    /// A shortcut shown by the menu would push the times away from the right edge.
+    @Test func keepsShortcutsOnHiddenItems() throws {
+        let (menu, _) = makeMenu()
+        let shown = menu.menu.items.filter { !$0.isHidden }
+        #expect(shown.allSatisfy { $0.keyEquivalent.isEmpty })
+        #expect(shown.contains { $0.title == "Quit SpillQuill\t⌘Q" })
+        let quit = try #require(menu.menu.items.first { $0.isHidden && $0.keyEquivalent == "q" })
+        #expect(quit.allowsKeyEquivalentWhenHidden)
+        #expect(menu.menu.items.contains { $0.isHidden && $0.keyEquivalent == "o" })
     }
 
     @Test func clickingATranscriptCopiesAllOfIt() throws {
@@ -132,8 +136,8 @@ struct MenuTests {
 
         let items = menu.menu.items
         let index = try #require(items.firstIndex { $0.title.hasPrefix("Failed recording") })
-        #expect(items[index - 1].title == "Newest")
-        #expect(items[index + 1].title == "Oldest")
+        #expect(items[index - 1].title.hasPrefix("Newest\t"))
+        #expect(items[index + 1].title.hasPrefix("Oldest\t"))
         let choices = try #require(items[index].submenu).items
         #expect(choices.map(\.title) == ["Retry", "Discard…"])
         #expect(choices.allSatisfy { $0.isEnabled })
@@ -196,7 +200,7 @@ struct MenuTests {
             let header = try #require(items.firstIndex { $0.title == "Microphone" })
             return Array(items[(header + 1)...].prefix { !$0.isSeparatorItem })
         }
-        #expect(try choices().map(\.title) == ["System Default (Desk Microphone)", "Desk Microphone", "Headset"])
+        #expect(try choices().map(\.title) == ["System Default · Desk Microphone", "Desk Microphone", "Headset"])
         #expect(try choices().map(\.state) == [.on, .off, .off])
 
         let headset = try choices()[2]

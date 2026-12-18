@@ -42,12 +42,8 @@ struct TranscriptsView: View {
     let shortcut: GlobalShortcut
 
     var body: some View {
+        // No toolbar, so that the title looks the same as on the other pages.
         list
-            .toolbar {
-                Button("Clear History…", systemImage: "trash", role: .destructive) { history.asksToClear = true }
-                    .help("Delete the saved transcripts")
-                    .disabled(history.isEmpty)
-            }
             .confirmationDialog("Clear the history?", isPresented: $history.asksToClear) {
                 Button("Clear History", role: .destructive, action: history.clear)
             } message: {
@@ -73,9 +69,12 @@ struct TranscriptsView: View {
                         }
                     }
                 }
-                NoteText("SpillQuill keeps the latest \(HistoryStore.limit) transcripts, on this Mac only. "
-                    + "Audio that could not be transcribed is deleted after an hour.")
-                ErrorText(message: history.errorMessage)
+                Section {
+                    NoteText("SpillQuill keeps the latest \(history.limit) transcripts, on this Mac only. You can "
+                        + "change that under Privacy. Audio that could not be transcribed is deleted after an hour.")
+                    Button("Clear History…", systemImage: "trash", role: .destructive) { history.asksToClear = true }
+                    ErrorText(message: history.errorMessage)
+                }
             }
             .formStyle(.grouped)
         }

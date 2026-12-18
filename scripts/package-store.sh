@@ -1,18 +1,19 @@
 #!/bin/sh
 # Builds build/store/SpillQuill-<version>.pkg, to upload to App Store Connect.
-#   scripts/package-store.sh 0.1.0
+#   scripts/package-store.sh 0.1.0-beta.2
+# The App Store takes plain versions: a beta of 0.1.0 is 0.1.0 there, told apart from the others by its build.
 #   SPILLQUILL_SIGN_IDENTITY        an "Apple Distribution" certificate, or - for a trial run (default: -)
-#   SPILLQUILL_INSTALLER_IDENTITY   a "3rd Party Mac Developer Installer" certificate
+#   SPILLQUILL_INSTALLER_IDENTITY   a "3rd Party Mac Developer Installer" or "Mac Installer Distribution" certificate
 #   SPILLQUILL_PROFILE              the Mac App Store provisioning profile (.provisionprofile)
 #   SPILLQUILL_BUILD                the build number, higher than in any earlier upload
 set -eu
 cd "$(dirname "$0")/.."
 version="${1:?Usage: scripts/package-store.sh <version>}"
-# The store does not accept versions such as 0.1.0-beta.1.
-if ! printf '%s' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
-    echo "The version must be three numbers, such as 0.1.0" >&2
+if ! printf '%s' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then
+    echo "Not a version: $version" >&2
     exit 1
 fi
+version="${version%%-*}"
 identity="${SPILLQUILL_SIGN_IDENTITY:--}"
 if [ "$identity" != "-" ]; then
     installer="${SPILLQUILL_INSTALLER_IDENTITY:?Set it to the installer certificate}"

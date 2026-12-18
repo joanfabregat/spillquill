@@ -1,0 +1,5 @@
+Thank you for trying SpillQuill.
+
+Hold your dictation shortcut, speak, and let go: the text is on the clipboard, ready to paste with Command-V. Try Parakeet, which runs on your Mac, or an online engine with your own API key.
+
+Tell us what does not work, or what you miss, with the feedback button in TestFlight or in an issue at https://github.com/joanfabregat/spillquill/issues

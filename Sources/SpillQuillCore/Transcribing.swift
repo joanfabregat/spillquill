@@ -46,7 +46,7 @@ extension TranscriptionError: LocalizedError {
         case .recordingTooLarge: "The recording is too long for \(vendor). Make shorter recordings."
         case .noSpeech: "No speech was heard. Check your microphone, then try again."
         case .requestRejected:
-            "\(vendor) could not process this recording. Check your vocabulary, languages and account, then try again."
+            "\(vendor) could not process this recording. Check your personal dictionary, languages and account, then try again."
         case .serverProblem(let status): "\(vendor) is having a problem (error \(status)). Try again in a few minutes."
         case .unexpectedResponse: "\(vendor) sent an answer that SpillQuill does not understand. Try again in a moment."
         case .unreadableRecording: "The recording could not be prepared. It may be damaged, or your disk may be full."

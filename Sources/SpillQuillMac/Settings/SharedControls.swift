@@ -34,10 +34,12 @@ struct LaunchAtLogin: View {
     let system: SystemStatus
 
     var body: some View {
-        Toggle("Open SpillQuill at login", isOn: Binding(
+        Toggle(isOn: Binding(
             get: { system.loginItem == .enabled || system.loginItem == .requiresApproval },
             set: { system.setLaunchAtLogin($0) }
-        ))
+        )) {
+            IconLabel("Open SpillQuill at login", symbol: "power", color: .gray)
+        }
         if system.loginItem == .requiresApproval {
             NoteText("Allow SpillQuill in System Settings to finish turning this on.")
             Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
@@ -46,24 +48,59 @@ struct LaunchAtLogin: View {
     }
 }
 
-struct LaunchCountToggle: View {
-    let launches: LaunchCounter
-
-    var body: some View {
-        Toggle("Count when SpillQuill opens", isOn: Binding(
-            get: { launches.isOn }, set: { launches.set($0) }
-        ))
-        NoteText("Tells the developer’s own server which version was opened, to learn how many people use it. "
-            + "Like any server, it sees your IP address. It gets nothing that you say, write or set.")
-    }
-}
-
 /// Where the accuracy figures come from.
 struct AccuracyNote: View {
     var body: some View {
-        HStack(spacing: 4) {
-            NoteText("From our test with 100 recordings in English and French.")
-            Link("How we compared them", destination: AppIdentity.accuracyTest).font(.callout)
+        // The link is part of the sentence, so that it follows the text however the line wraps.
+        Text(Self.text)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private static var text: AttributedString {
+        var link = AttributedString("How we compared them")
+        link.link = AppIdentity.accuracyTest
+        return AttributedString("Accuracy is from our own test with 100 recordings in English and French. ") + link
+    }
+}
+
+/// A white symbol on a colored square, as in System Settings.
+struct SettingIcon: View {
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 22, height: 22)
+            .background(color.gradient, in: .rect(cornerRadius: 6))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The label of a settings row: its icon, its title, and a note under the title if there is one.
+struct IconLabel: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    var note: String?
+
+    init(_ title: String, symbol: String, color: Color, note: String? = nil) {
+        self.title = title
+        self.symbol = symbol
+        self.color = color
+        self.note = note
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SettingIcon(symbol: symbol, color: color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let note { NoteText(note) }
+            }
         }
     }
 }

@@ -4,7 +4,7 @@ import SwiftUI
 import SpillQuillCore
 
 enum Page: CaseIterable, Identifiable {
-    case transcripts, statistics, general, vendors, languages, vocabulary, replacements, privacy
+    case transcripts, statistics, general, dictation, vendors, languages, vocabulary, replacements, permissions, privacy
 
     static let settings = allCases.filter { $0 != .transcripts && $0 != .statistics }
     var id: Self { self }
@@ -14,11 +14,13 @@ enum Page: CaseIterable, Identifiable {
         case .transcripts: "Transcripts"
         case .statistics: "Statistics"
         case .general: "General"
-        case .vendors: "Engine"
+        case .dictation: "Dictation"
+        case .vendors: "Dictation Engine"
         case .languages: "Languages"
-        case .vocabulary: "Vocabulary"
+        case .vocabulary: "Personal Dictionary"
         case .replacements: "Replacements"
         case .privacy: "Privacy"
+        case .permissions: "Permissions"
         }
     }
 
@@ -27,11 +29,13 @@ enum Page: CaseIterable, Identifiable {
         case .transcripts: "text.bubble"
         case .statistics: "chart.bar"
         case .general: "gearshape"
+        case .dictation: "mic"
         case .vendors: "waveform"
         case .languages: "globe"
         case .vocabulary: "text.book.closed"
         case .replacements: "arrow.left.arrow.right"
         case .privacy: "hand.raised"
+        case .permissions: "lock.shield"
         }
     }
 }
@@ -52,8 +56,9 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
     init(
         settings: AppSettings, history: HistoryStore, usage: UsageStore, transcripts: TranscriptsModel,
-        shortcut: GlobalShortcut, vendors: VendorSetup, sync: SettingsSync?, updates: Updates?,
-        launches: LaunchCounter, icons: MenuBarIconChoice, selectVendor: @escaping @MainActor (Vendor) -> Void,
+        shortcut: GlobalShortcut, vendors: VendorSetup, sync: SettingsSync?,
+        icons: MenuBarIconChoice, microphone: MicrophoneChoice,
+        selectVendor: @escaping @MainActor (Vendor) -> Void,
         fix: @escaping @MainActor (Problem.Remedy) -> Void
     ) {
         shortcutRecorder = ShortcutRecorder(shortcut: shortcut)
@@ -62,8 +67,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
             system: system, recorder: shortcutRecorder,
             languages: LanguagesForm(settings: settings), vocabulary: VocabularyForm(settings: settings),
             replacements: ReplacementsForm(settings: settings), history: HistoryForm(history: history),
-            shortcut: shortcut, vendors: vendors, sync: sync, updates: updates, launches: launches, icons: icons,
-            selectVendor: selectVendor, fix: fix
+            shortcut: shortcut, vendors: vendors, sync: sync, icons: icons,
+            microphone: microphone, selectVendor: selectVendor, fix: fix
         )
         let hosting = NSHostingController(rootView: view)
         hosting.sceneBridgingOptions = [.title, .toolbars]

@@ -11,7 +11,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
     private let onClose: @MainActor () -> Void
 
     init(
-        vendors: VendorSetup, shortcut: GlobalShortcut, launches: LaunchCounter,
+        vendors: VendorSetup, shortcut: GlobalShortcut,
         selectVendor: @escaping @MainActor (Vendor) -> Void, fix: @escaping @MainActor (Problem.Remedy) -> Void, onClose: @escaping @MainActor () -> Void
     ) {
         recorder = ShortcutRecorder(shortcut: shortcut)
@@ -20,7 +20,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
         super.init()
         let hosting = NSHostingController(rootView: SetupView(
             flow: SetupFlow(vendors: vendors, shortcut: shortcut), system: system, recorder: recorder,
-            shortcut: shortcut, launches: launches, selectVendor: selectVendor, fix: fix,
+            shortcut: shortcut, selectVendor: selectVendor, fix: fix,
             finish: { [weak self] in self?.window.close() }
         ))
         // The window is as high as each step needs.

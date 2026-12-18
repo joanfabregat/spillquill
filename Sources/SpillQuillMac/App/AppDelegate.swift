@@ -12,8 +12,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var setupWindow: SetupWindow?
     private var shortcut: GlobalShortcut?
     private var sync: SettingsSync?
-    private var updates: Updates?
-    private var relaunchGate: RelaunchGate?
     private var sleepObserver: (any NSObjectProtocol)?
     private var permissionObserver: (any NSObjectProtocol)?
     private var activity: (any NSObjectProtocol)?
@@ -39,11 +37,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         openMainWindow()
         return false
-    }
-
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let mayQuit = relaunchGate?.allowsQuitting { NSApp.terminate(nil) } ?? true
-        return mayQuit ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -78,7 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let vendors = VendorChoice(ready: readyVendors(keyStores: keyStores, settings: settings, engine: engine))
         let parakeet = ParakeetEngine.isSupported ? ParakeetModel(engine: engine, choice: vendors) : nil
         let transcribers = makeTranscribers(keyStores: keyStores, settings: settings, engine: engine)
-        let history = HistoryStore(directory: directory.appending(path: "History", directoryHint: .isDirectory))
+        let history = HistoryStore(
+            directory: directory.appending(path: "History", directoryHint: .isDirectory),
+            limit: HistoryForm.savedLimit(in: .standard)
+        )
         let recordings = RecordingStore(
             directory: directory.appending(path: "Recordings", directoryHint: .isDirectory)
         )
@@ -129,10 +125,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             )
         }
-        let relaunchGate = RelaunchGate(isDictating: { [weak controller] in (controller?.state ?? .idle) != .idle })
-        let updates = Edition.makeUpdates(gate: relaunchGate)
         let vendorSetup = VendorSetup(settings: settings, choice: vendors, apiKeys: apiKeys, parakeet: parakeet)
-        let launches = LaunchCounter()
+        // Left by versions that could count launches.
+        UserDefaults.standard.removeObject(forKey: "countsLaunches")
         let icons = MenuBarIconChoice()
         let mainWindow = MainWindow(
             settings: settings, history: history, usage: usage,
@@ -144,28 +139,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ),
             shortcut: shortcut,
             vendors: vendorSetup,
-            sync: sync, updates: updates, launches: launches, icons: icons,
+            sync: sync, icons: icons, microphone: microphone,
             selectVendor: select,
             fix: { [weak self] in self?.fix($0) }
         )
+        let aboutWindow = AboutWindow()
         let statusMenu = StatusMenu(
-            controller: controller, history: history, recordings: recordings, shortcut: shortcut,
-            microphone: microphone, vendors: vendors, updates: updates,
+            controller: controller, history: history, usage: usage, recordings: recordings, shortcut: shortcut,
+            microphone: microphone, vendors: vendors,
             actions: .init(
                 copy: { output.copy($0) },
                 selectVendor: select,
                 discard: { [weak self] in self?.confirmDiscard($0) },
                 fix: { [weak self] in self?.fix($0) },
                 openWindow: { [weak self] in self?.openMainWindow() },
+                openAbout: { aboutWindow.show() },
                 quit: { NSApp.terminate(nil) }
             )
         )
-        let statusItem = StatusItemController(controller: controller, statusMenu: statusMenu, icons: icons)
+        let statusItem = StatusItemController(
+            controller: controller, statusMenu: statusMenu, icons: icons
+        )
 
         controller.onChange = { [weak self] in
             self?.statusItem?.update()
             self?.updateActivity()
-            self?.relaunchGate?.dictationChanged()
         }
         controller.onActionableProblem = { [weak self] in self?.explain($0) }
         let gesture = PressGesture(actions: .init(
@@ -199,8 +197,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusItem = statusItem
         self.mainWindow = mainWindow
         self.sync = sync
-        self.updates = updates
-        self.relaunchGate = relaunchGate
 
         controller.discardExpiredRecordings()
         cleanup = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak controller] _ in
@@ -208,23 +204,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         sync?.start()
-        updates?.start()
         shortcut.activate()
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
         if vendors.ready.isEmpty {
             let setupWindow = SetupWindow(
-                vendors: vendorSetup, shortcut: shortcut, launches: launches, selectVendor: select,
+                vendors: vendorSetup, shortcut: shortcut, selectVendor: select,
                 fix: { [weak self] in self?.fix($0) }, onClose: { [weak self] in
-                    // Not before: the setup is where the user can say no.
-                    launches.count()
                     // Later, because the window is still busy closing.
                     Task { self?.setupWindow = nil }
                 }
             )
             self.setupWindow = setupWindow
             setupWindow.show()
-        } else {
-            launches.count()
         }
 
         if vendors.current == .parakeet { parakeet?.selectionChanged() }
@@ -269,7 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func fix(_ remedy: Problem.Remedy) {
         switch remedy {
         case .vendorSettings: mainWindow?.show(.vendors)
-        case .shortcutSettings: mainWindow?.show(.general)
+        case .shortcutSettings: mainWindow?.show(.dictation)
         case .microphonePermission: SystemSettings.openMicrophone()
         case .accessibilityPermission: Edition.requestAccessibility()
         }
