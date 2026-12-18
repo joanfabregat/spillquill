@@ -23,13 +23,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let shortcut: GlobalShortcut
     private let microphone: MicrophoneChoice
     private let vendors: VendorChoice
+    private let fallback: ParakeetFallback?
     private let actions: Actions
     private var isOpen = false
 
     init(
         controller: DictationController, history: HistoryStore, usage: UsageStore, recordings: any RecordingLibrary,
         shortcut: GlobalShortcut, microphone: MicrophoneChoice, vendors: VendorChoice,
-        actions: Actions
+        fallback: ParakeetFallback? = nil, actions: Actions
     ) {
         self.controller = controller
         self.history = history
@@ -38,6 +39,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         self.shortcut = shortcut
         self.microphone = microphone
         self.vendors = vendors
+        self.fallback = fallback
         self.actions = actions
         super.init()
         menu.autoenablesItems = false
@@ -75,18 +77,26 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     // MARK: - Sections
 
-    private func addHeader() {
+    /// What the header says, from the state of the dictation.
+    var header: (badge: MenuHeader.Badge, hint: String) {
         let keys = shortcut.current.textInSentence
-        let (badge, hint): (MenuHeader.Badge, String) = switch controller.state {
+        return switch controller.state {
         case .idle: (
-                controller.problem == nil ? .ready : .problem,
+                controller.problem != nil ? .problem : isOffline ? .offline : .ready,
                 "Hold \(keys) to dictate · press twice for hands-free"
             )
         case .askingPermission: (.waiting, "Waiting for microphone permission…")
         case .recording: (.recording, "Press \(keys) again to stop, or Escape to cancel.")
         case .transcribing: (.transcribing, "Your text is on its way.")
         }
+    }
+
+    private func addHeader() {
+        let (badge, hint) = header
         menu.addItem(MenuPanels.item(MenuHeader(badge: badge, hint: hint)))
+        if isOffline, let vendor = fallback?.replaceable {
+            addText("No connection: Parakeet transcribes on this Mac until \(vendor.name) is reachable again.")
+        }
         if controller.state == .recording {
             add("Stop Dictation") { [controller] in controller.toggle() }
             addWithShortcut("Cancel Recording", key: "\u{1B}", modifiers: [], shown: "esc") { [controller] in
@@ -101,6 +111,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             }
         }
     }
+
+    /// Parakeet stands in for the chosen vendor until the connection is back.
+    private var isOffline: Bool { fallback?.isActive == true }
 
     private func addToday() {
         let today = UsageReport(usage.entries, period: .today)
@@ -147,8 +160,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
                 actions.selectVendor(vendor)
             }
             if let accuracy = vendor.measuredAccuracy {
+                // While offline, Parakeet transcribes, but the check mark stays on the chosen vendor.
+                let parakeetDetail = isOffline ? "in use now" : "on this Mac"
                 item.attributedTitle = Self.title(
-                    vendor.name, detail: vendor == .parakeet ? "on this Mac" : nil,
+                    vendor.name, detail: vendor == .parakeet ? parakeetDetail : nil,
                     trailing: accuracy.formatted(.percent.precision(.fractionLength(1))),
                     tab: trailingTab
                 )

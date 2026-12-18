@@ -36,10 +36,13 @@ final class ParakeetModel {
     @ObservationIgnored private let engine: any LocalModel
     @ObservationIgnored private let choice: VendorChoice
     @ObservationIgnored private var download: Task<Void, Never>?
+    /// Whether Parakeet stands in for the chosen vendor right now.
+    @ObservationIgnored private let standsIn: @MainActor () -> Bool
 
-    init(engine: any LocalModel, choice: VendorChoice) {
+    init(engine: any LocalModel, choice: VendorChoice, standsIn: @escaping @MainActor () -> Bool = { false }) {
         self.engine = engine
         self.choice = choice
+        self.standsIn = standsIn
         status = choice.ready.contains(.parakeet) ? .ready : .off
     }
 
@@ -96,9 +99,9 @@ final class ParakeetModel {
         }
     }
 
-    /// Keeps the model in memory only while it is the vendor in use.
+    /// Keeps the model in memory only while it is the vendor in use, or stands in for it.
     func selectionChanged() {
-        let isInUse = choice.current == .parakeet
+        let isInUse = choice.current == .parakeet || standsIn()
         Task { [engine] in
             if isInUse { await engine.prepare() } else { await engine.unload() }
         }

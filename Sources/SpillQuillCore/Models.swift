@@ -5,11 +5,14 @@ public struct Transcript: Codable, Identifiable, Equatable, Sendable {
     public let id: UUID
     public let text: String
     public let createdAt: Date
+    /// Who transcribed it. Nil in transcripts saved before this was kept.
+    public let vendor: Vendor?
 
-    public init(id: UUID = UUID(), text: String, createdAt: Date = Date()) {
+    public init(id: UUID = UUID(), text: String, createdAt: Date = Date(), vendor: Vendor? = nil) {
         self.id = id
         self.text = text
         self.createdAt = createdAt
+        self.vendor = vendor
     }
 }
 

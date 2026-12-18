@@ -27,15 +27,19 @@ public final class DictationProcessor {
     /// The caller pastes only after this returns, so a transcript is always saved first.
     public func process(_ recording: Recording) async throws -> Transcript {
         // The user may choose another one in the meantime.
-        let vendor = vendor()
+        let chosen = vendor()
         do {
-            let raw = try await transcriber.transcribe(fileAt: recording.url, options: settings.transcriptionOptions)
+            let result = try await transcriber.transcription(
+                fileAt: recording.url, options: settings.transcriptionOptions
+            )
+            // Parakeet, when it stood in for the chosen vendor.
+            let vendor = result.vendor ?? chosen
             // The transcriber may have finished just as the user cancelled.
             try Task.checkCancellation()
-            let text = Replacements.apply(settings.replacements, to: raw)
+            let text = Replacements.apply(settings.replacements, to: result.text)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { throw TranscriptionError.noSpeech }
-            let transcript = Transcript(text: text)
+            let transcript = Transcript(text: text, vendor: vendor)
             try history.add(transcript)
             if let vendor {
                 // Statistics are not worth failing a dictation for.

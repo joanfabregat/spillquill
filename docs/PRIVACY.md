@@ -11,6 +11,8 @@ Last changed on December 17, 2026.
 - **Parakeet** turns your speech into text on your Mac. Nothing is sent.
 - **OpenAI**, **Microsoft** or **Google** receive the audio of each dictation, your languages and your vocabulary, over an encrypted connection and with your own key. SpillQuill asks for your permission before it uses one of them. The service handles this data under its own terms and your agreement with it: [OpenAI](https://openai.com/policies/privacy-policy/), [Microsoft](https://www.microsoft.com/privacy/privacystatement), [Google](https://ai.google.dev/gemini-api/terms). On Google's free plan, Google may use your recordings to improve its products.
 
+If you chose OpenAI, Microsoft or Google and Parakeet is also downloaded, Parakeet transcribes on your Mac whenever the Mac has no connection, so nothing is sent. If the connection drops while a dictation is being sent, the service may already have received it before Parakeet transcribes it again on your Mac. Statistics and transcripts then name Parakeet.
+
 The audio is deleted from your Mac once it is transcribed. If that fails, it is kept for an hour, so that you can try again.
 
 **Your transcripts and statistics.** The latest transcripts stay on your Mac, 5 unless you choose more under **Privacy**,, and so do the statistics, which are only numbers.

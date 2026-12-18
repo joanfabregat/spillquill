@@ -14,6 +14,8 @@ SpillQuill is in beta. Expect rough edges, and please [report them](../../issues
 | Parakeet | Nowhere: it runs on your Mac, also offline | Free, after a download |
 | OpenAI, Google or Microsoft | To that company, with your own API key | You pay them for what you use |
 
+If you use an online service and have also downloaded Parakeet, Parakeet takes over when the connection is gone, one dictation at a time, until the service can be reached again. The menu says "Offline" while that is the case.
+
 There is no SpillQuill account, server or subscription.
 
 ## Install

@@ -18,6 +18,10 @@ final class DictationController {
         var output: any TextOutput
         var cancelKey: any CancelKey
         var beep: @MainActor () -> Void
+        /// The vendor the user chose. Nil while none is set up.
+        var vendor: @MainActor () -> Vendor? = { nil }
+        /// Whether Parakeet transcribes the next dictation because there is no connection.
+        var isOffline: @MainActor () -> Bool = { false }
     }
 
     /// Too short for even a quick "yes".
@@ -25,7 +29,19 @@ final class DictationController {
     /// Anything shorter than this in which nobody spoke was an accidental press, and is forgotten without a word.
     static let minimumSilence: TimeInterval = 5
 
-    private(set) var state = State.idle { didSet { onChange?() } }
+    /// How long the vendor that stood in for the chosen one is named after a dictation.
+    static let standInLength = Duration.seconds(2)
+
+    private(set) var state = State.idle {
+        didSet {
+            if state == .idle { startedOffline = false }
+            onChange?()
+        }
+    }
+    /// The recording started without a connection, so Parakeet transcribes it.
+    private(set) var startedOffline = false
+    /// The vendor that transcribed the last dictation in place of the chosen one, for a moment.
+    private(set) var standIn: Vendor? { didSet { onChange?() } }
     private(set) var problem: Problem? { didSet { onChange?() } }
     /// Good news that has no other visible effect, such as a retry that worked.
     private(set) var notice: String? { didSet { onChange?() } }
@@ -36,13 +52,19 @@ final class DictationController {
 
     private let services: Services
     private let maximumLength: Duration
+    private let standInLength: Duration
+    private var standInTimer: Task<Void, Never>?
     private var startsAfterPermission = false
     private var recording: Recording?
     private var lengthLimit: Task<Void, Never>?
 
-    init(services: Services, maximumLength: Duration = .seconds(60 * 60)) {
+    init(
+        services: Services, maximumLength: Duration = .seconds(60 * 60),
+        standInLength: Duration = DictationController.standInLength
+    ) {
         self.services = services
         self.maximumLength = maximumLength
+        self.standInLength = standInLength
         services.recorder.onUnexpectedStop = { [weak self] in self?.recorderStoppedByItself() }
     }
 
@@ -185,6 +207,7 @@ final class DictationController {
     private func beginRecording() {
         problem = nil
         notice = nil
+        showStandIn(nil)
         var created: Recording?
         // The user may have removed the vendor while macOS asked about the microphone.
         guard let format = services.recordingFormat() else { return report(.missingKey) }
@@ -197,6 +220,7 @@ final class DictationController {
             if let created { services.recordings.discard(created) }
             return report(.cannotRecord(error))
         }
+        startedOffline = services.isOffline()
         state = .recording
         services.cancelKey.arm { [weak self] in self?.cancel() }
         lengthLimit = Task { [weak self, maximumLength] in
@@ -255,17 +279,31 @@ final class DictationController {
 
     // MARK: - Transcribing
 
+    private func showStandIn(_ vendor: Vendor?) {
+        standInTimer?.cancel()
+        standInTimer = nil
+        if standIn != vendor { standIn = vendor }
+        guard vendor != nil else { return }
+        standInTimer = Task { [weak self, standInLength] in
+            try? await Task.sleep(for: standInLength)
+            guard !Task.isCancelled else { return }
+            self?.standIn = nil
+        }
+    }
+
     /// The processor saves the transcript, or keeps the audio if it fails, before it returns.
     private func transcribe(
         _ recording: Recording, forgetsSilence: Bool = false, deliver: @escaping @MainActor (String) async -> Void
     ) {
         self.recording = recording
         state = .transcribing
+        let chosen = services.vendor()
         Task {
             do {
                 let transcript = try await services.processor.process(recording)
                 self.recording = nil
                 await deliver(transcript.text)
+                if let used = transcript.vendor, let chosen, used != chosen { showStandIn(used) }
             } catch {
                 self.recording = nil
                 let reason = (error as? VendorError)?.reason ?? error as? TranscriptionError
