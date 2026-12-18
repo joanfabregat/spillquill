@@ -100,9 +100,18 @@ final class MainWindow: NSObject, NSWindowDelegate {
         shortcutRecorder.stop()
     }
 
-    /// Asks first, as closing the window can look like quitting: SpillQuill keeps running in the menu bar.
+    var isOpen: Bool { window.isVisible }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard window.attachedSheet == nil else { return false }
+        askToCloseOrQuit()
+        return false
+    }
+
+    /// Closing the window can look like quitting, and the other way around: SpillQuill keeps running in the menu bar.
+    func askToCloseOrQuit() {
+        // Already asking, or waiting for another answer.
+        guard window.attachedSheet == nil else { return NSSound.beep() }
+        window.makeKeyAndOrderFront(nil)
         Self.closeOrQuitAlert().beginSheetModal(for: window) { [window] response in
             switch response {
             case .alertFirstButtonReturn: window.close()
@@ -110,16 +119,15 @@ final class MainWindow: NSObject, NSWindowDelegate {
             default: break
             }
         }
-        return false
     }
 
     static func closeOrQuitAlert() -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = "Do you want to close the window or quit SpillQuill?"
+        alert.messageText = "Do you want to close the window or quit SpillQuill entirely?"
         alert.informativeText = """
             If you close the window, SpillQuill keeps running in the menu bar, ready for your next dictation.
 
-            If you quit, your shortcut stops working until you open SpillQuill again.
+            If you quit SpillQuill entirely, your shortcut stops working until you open SpillQuill again.
             """
         alert.addButton(withTitle: "Close Window")
         alert.addButton(withTitle: "Quit SpillQuill")

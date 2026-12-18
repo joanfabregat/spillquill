@@ -3,11 +3,11 @@ import AppKit
 /// Shown while the main window is open. It also makes the usual editing shortcuts work there.
 @MainActor
 enum MainMenu {
-    static func make(target: AnyObject, action: Selector) -> NSMenu {
+    static func make(target: AnyObject, settings: Selector, quit: Selector) -> NSMenu {
         let app = NSMenu(title: "SpillQuill")
-        app.addItem(withTitle: "Settings…", action: action, keyEquivalent: ",").target = target
+        app.addItem(withTitle: "Settings…", action: settings, keyEquivalent: ",").target = target
         app.addItem(.separator())
-        app.addItem(withTitle: "Quit SpillQuill", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        app.addItem(withTitle: "Quit SpillQuill", action: quit, keyEquivalent: "q").target = target
 
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")

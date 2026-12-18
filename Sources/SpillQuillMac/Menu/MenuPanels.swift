@@ -68,11 +68,10 @@ struct UpdateBanner: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 0) {
+            HStack(spacing: 8) {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.system(size: 16))
                     .foregroundStyle(.white, .purple)
-                    .frame(width: MenuPanels.textInset - MenuPanels.markInset - 4, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 13, weight: .semibold))
                     Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -80,7 +79,7 @@ struct UpdateBanner: View {
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 7)
-            .padding(.leading, 4)
+            .padding(.horizontal, 8)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return NSApp.terminate(nil)
         }
         NSApp.setActivationPolicy(.accessory)
-        NSApp.mainMenu = MainMenu.make(target: self, action: #selector(openSettings))
+        NSApp.mainMenu = MainMenu.make(target: self, settings: #selector(openSettings), quit: #selector(quit))
         build()
     }
 
@@ -54,6 +54,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openMainWindow() {
         if let setupWindow { setupWindow.show() } else { mainWindow?.show() }
+    }
+
+    /// Command-Q. The menu bar has its own Quit, which does not ask.
+    @objc private func quit() {
+        if let mainWindow, mainWindow.isOpen { mainWindow.askToCloseOrQuit() } else { NSApp.terminate(nil) }
     }
 
     @objc private func openSettings() {
