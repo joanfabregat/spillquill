@@ -7,6 +7,8 @@
 #   SPILLQUILL_PROFILE              the Mac App Store provisioning profile (.provisionprofile)
 #   SPILLQUILL_BUILD                the build number, higher than in any earlier upload
 set -eu
+# The store refuses a package with files that only their owner can read.
+umask 022
 cd "$(dirname "$0")/.."
 version="${1:?Usage: scripts/package-store.sh <version>}"
 if ! printf '%s' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then

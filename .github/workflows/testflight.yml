@@ -80,16 +80,19 @@ jobs:
           ASC_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
-          umask 077
           [ -n "$PROFILE" ] && [ -n "$ASC_KEY_P8" ] \
             || { echo "Set the profile and API key secrets first. See docs/RELEASING.md." >&2; exit 1; }
           export SPILLQUILL_PROFILE="$RUNNER_TEMP/store.provisionprofile" SPILLQUILL_BUILD="$BUILD"
           # altool reads the key from a folder, under the name Apple gives it.
           keys="$RUNNER_TEMP/private_keys"
           trap 'rm -rf "$SPILLQUILL_PROFILE" "$keys"' EXIT
-          mkdir -p "$keys"
-          printf '%s\n' "$ASC_KEY_P8" > "$keys/AuthKey_$ASC_KEY_ID.p8"
-          base64 --decode <<<"$PROFILE" > "$SPILLQUILL_PROFILE"
+          # Only the key and the profile are private: the app must stay readable, or the store refuses it.
+          (
+            umask 077
+            mkdir -p "$keys"
+            printf '%s\n' "$ASC_KEY_P8" > "$keys/AuthKey_$ASC_KEY_ID.p8"
+            base64 --decode <<<"$PROFILE" > "$SPILLQUILL_PROFILE"
+          )
           scripts/package-store.sh "$VERSION"
           package="build/store/SpillQuill-${VERSION%%-*}.pkg"
           API_PRIVATE_KEYS_DIR="$keys" xcrun altool --upload-app --type macos --file "$package" \
