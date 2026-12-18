@@ -19,7 +19,7 @@ struct OpenAITranscriberTests {
     private func transcriber(_ answer: StubProtocol.Answer, key: String? = "test-key") -> OpenAITranscriber {
         OpenAITranscriber(connection: VendorConnection(
             keyStore: FakeKeyStore(key: key), session: StubProtocol.session(answering: answer),
-            temporaryDirectory: uploads.url
+            temporaryDirectory: uploads.url, retryDelay: .zero
         ))
     }
 
@@ -90,23 +90,26 @@ struct OpenAITranscriberTests {
         await #expect(throws: expected) {
             try await transcriber(.http(status, body)).transcribe(fileAt: file, options: TranscriptionOptions())
         }
-        #expect(StubProtocol.received.count == 1)
+        // Only these may pass by themselves, and they are tried again just once.
+        let isTransient = expected == .rateLimited || status >= 500
+        #expect(StubProtocol.received.count == (isTransient ? 2 : 1))
         #expect(uploads.contents.isEmpty)
     }
 
     @Test(arguments: [
-        (URLError.Code.notConnectedToInternet, TranscriptionError.noNetwork),
-        (.cannotFindHost, .noNetwork),
-        (.dnsLookupFailed, .noNetwork),
-        (.networkConnectionLost, .noNetwork),
-        (.timedOut, .timedOut),
-        (.badServerResponse, .unexpectedResponse),
+        (URLError.Code.notConnectedToInternet, TranscriptionError.noNetwork, 1),
+        (.cannotFindHost, .noNetwork, 1),
+        (.dnsLookupFailed, .noNetwork, 1),
+        (.networkConnectionLost, .noNetwork, 2),
+        (.timedOut, .timedOut, 2),
+        (.badServerResponse, .unexpectedResponse, 1),
     ])
-    func mapsConnectionProblems(code: URLError.Code, expected: TranscriptionError) async throws {
+    func mapsConnectionProblems(code: URLError.Code, expected: TranscriptionError, attempts: Int) async throws {
         let file = try audio.file("a.m4a")
         await #expect(throws: expected) {
             try await transcriber(.failure(code)).transcribe(fileAt: file, options: TranscriptionOptions())
         }
+        #expect(StubProtocol.received.count == attempts)
         #expect(uploads.contents.isEmpty)
     }
 

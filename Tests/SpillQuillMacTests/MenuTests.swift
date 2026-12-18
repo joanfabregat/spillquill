@@ -126,6 +126,22 @@ struct MenuTests {
         #expect(menu.menu.items.contains { $0.title == "Stop Dictation" && $0.isEnabled })
     }
 
+    @Test func offersCancelWhileTranscribing() throws {
+        let (menu, controller) = makeMenu()
+        func item() -> NSMenuItem? { menu.menu.items.first { $0.title.hasPrefix("Cancel Transcription") } }
+        #expect(item() == nil)
+        controller.toggle()
+        controller.toggle()
+        menu.rebuild()
+        #expect(!menu.menu.items.contains { $0.title.hasPrefix("Cancel Recording") })
+        let cancel = try #require(item())
+        _ = (cancel.target as? NSObject)?.perform(cancel.action)
+        #expect(controller.state == .idle)
+        #expect(recordings.pending.count == 1)
+        menu.rebuild()
+        #expect(item() == nil)
+    }
+
     @Test func listsFailedRecordingsAmongTheTranscripts() throws {
         func date(_ minutes: Double) -> Date { Date(timeIntervalSinceNow: minutes * 60) }
         try history.add(Transcript(text: "Oldest", createdAt: date(-30)))

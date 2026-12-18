@@ -36,13 +36,14 @@ Open SpillQuill. It helps you set up a service and choose a dictation shortcut, 
 ## Use
 
 - Hold **⌃⌥D** while you speak, or press it twice to keep your hands free. Press it again to stop, or Escape to cancel. Then paste with **⌘V**.
+- If a transcription takes too long, Escape cancels it too. The recording is kept, so that you can retry it from the menu.
 - You can choose another shortcut, and the microphone, under **Dictation**.
 - Add names and unusual words under **Personal Dictionary**, so that they are spelled right.
 - Your latest transcripts are in the menu. Click one to copy it.
 
 ## Privacy
 
-- Recordings are deleted once they are transcribed. If that fails, SpillQuill keeps the audio for an hour so that you can retry.
+- Recordings are deleted once they are transcribed. If that fails, or you cancel it, SpillQuill keeps the audio for an hour so that you can retry.
 - The latest transcripts are kept on your Mac: 5, unless you choose more under **Privacy**, where you can also delete them.
 - **Statistics** are kept on your Mac too. They are only numbers: words and time for each day and service.
 - API keys are kept in your Mac's Keychain.

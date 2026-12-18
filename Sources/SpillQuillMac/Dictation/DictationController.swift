@@ -57,6 +57,8 @@ final class DictationController {
     private var startsAfterPermission = false
     private var recording: Recording?
     private var lengthLimit: Task<Void, Never>?
+    /// Nil once the transcript is saved, because then there is nothing left to cancel.
+    private var transcription: Task<Void, Never>?
 
     init(
         services: Services, maximumLength: Duration = .seconds(60 * 60),
@@ -104,12 +106,23 @@ final class DictationController {
         }
     }
 
+    /// Forgets the recording. Does nothing while transcribing, because the shortcut calls this after a short press.
     func cancel() {
         // Otherwise allowing the microphone would start a recording that nobody is waiting for.
         if state == .askingPermission { startsAfterPermission = false }
         guard state == .recording, let recording else { return }
         _ = stopRecorder()
         services.recordings.discard(recording)
+        state = .idle
+    }
+
+    /// Stops waiting for the transcript, and keeps the audio for a retry.
+    func cancelTranscription() {
+        guard state == .transcribing, let transcription, let recording else { return }
+        transcription.cancel()
+        endTranscription()
+        // The processor does this too, but Parakeet may not notice the cancellation before it is done.
+        services.recordings.keepForRetry(recording)
         state = .idle
     }
 
@@ -293,21 +306,31 @@ final class DictationController {
         }
     }
 
+    private func endTranscription() {
+        services.cancelKey.disarm()
+        transcription = nil
+        recording = nil
+    }
+
     /// The processor saves the transcript, or keeps the audio if it fails, before it returns.
     private func transcribe(
         _ recording: Recording, forgetsSilence: Bool = false, deliver: @escaping @MainActor (String) async -> Void
     ) {
         self.recording = recording
         state = .transcribing
+        services.cancelKey.arm { [weak self] in self?.cancelTranscription() }
         let chosen = services.vendor()
-        Task {
+        transcription = Task {
             do {
                 let transcript = try await services.processor.process(recording)
-                self.recording = nil
+                // After a cancellation the state belongs to the next dictation, which may have started already.
+                guard !Task.isCancelled else { return }
+                endTranscription()
                 await deliver(transcript.text)
                 if let used = transcript.vendor, let chosen, used != chosen { showStandIn(used) }
             } catch {
-                self.recording = nil
+                guard !Task.isCancelled else { return }
+                endTranscription()
                 let reason = (error as? VendorError)?.reason ?? error as? TranscriptionError
                 if forgetsSilence, reason == .noSpeech {
                     services.recordings.discard(recording)

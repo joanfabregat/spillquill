@@ -39,7 +39,7 @@ struct DictationSettings: View {
                     IconLabel("Press twice", symbol: "repeat", color: .green)
                 }
                 LabeledContent {
-                    Text("Cancels the recording")
+                    Text("Cancels the recording or transcription")
                 } label: {
                     IconLabel("Escape", symbol: "escape", color: .gray)
                 }

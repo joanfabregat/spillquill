@@ -49,13 +49,14 @@ struct DictationControllerTests {
 
         controller.toggle()
         #expect(controller.state == .transcribing)
-        #expect(!cancelKey.isArmed)
+        #expect(cancelKey.isArmed)
         #expect(!recorder.isRecording)
         #expect(await eventually { processor.isWaiting })
         #expect(output.pasted.isEmpty)
 
         processor.finish(.success("Hello"))
         #expect(await eventually { controller.state == .idle })
+        #expect(!cancelKey.isArmed)
         #expect(output.pasted == ["Hello"])
         #expect(log.events == ["saved", "pasted"])
         #expect(controller.problem == nil)
@@ -115,6 +116,52 @@ struct DictationControllerTests {
         controller.cancel()
         #expect(controller.state == .transcribing)
         #expect(recordings.discarded.isEmpty)
+    }
+
+    /// The processor only notices at the end, as Parakeet may.
+    @Test(arguments: [true, false]) func escapeWhileTranscribingKeepsTheRecording(finishesAnyway: Bool) async {
+        controller.toggle()
+        controller.toggle()
+        #expect(await eventually { processor.isWaiting })
+        cancelKey.action?()
+        #expect(controller.state == .idle)
+        #expect(!cancelKey.isArmed)
+        #expect(recordings.pending == recordings.created)
+        #expect(recordings.discarded.isEmpty)
+        #expect(controller.problem == nil)
+
+        // The end of the cancelled one changes nothing for the next dictation.
+        controller.toggle()
+        processor.finish(finishesAnyway ? .success("Late") : .failure(CancellationError()))
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.state == .recording)
+        #expect(cancelKey.isArmed)
+        #expect(controller.problem == nil)
+        #expect(output.pasted.isEmpty)
+    }
+
+    @Test func aCancelledTranscriptionCanBeRetried() async throws {
+        controller.toggle()
+        controller.toggle()
+        #expect(await eventually { processor.isWaiting })
+        controller.cancelTranscription()
+        processor.finish(.failure(CancellationError()))
+        controller.retry(try #require(recordings.pending.first))
+        #expect(controller.state == .transcribing)
+        #expect(await eventually { processor.processed.count == 2 && processor.isWaiting })
+        processor.finish(.success("Again"))
+        #expect(await eventually { controller.state == .idle })
+        #expect(output.copied == ["Again"])
+        #expect(recordings.pending.isEmpty)
+    }
+
+    @Test func cancelTranscriptionDoesNothingOtherwise() {
+        controller.cancelTranscription()
+        #expect(controller.state == .idle)
+        controller.toggle()
+        controller.cancelTranscription()
+        #expect(controller.state == .recording)
+        #expect(recordings.pending.isEmpty)
     }
 
     @Test func failureKeepsTheAudioAndTheError() async {

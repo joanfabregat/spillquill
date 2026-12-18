@@ -92,7 +92,7 @@ final class EscapeKey: CancelKey {
         self.hotKeys = hotKeys
     }
 
-    /// If another app owns Escape, "Cancel Recording" in the menu still works.
+    /// If another app owns Escape, the menu can still cancel.
     func arm(_ action: @escaping @MainActor @Sendable () -> Void) {
         disarm()
         id = try? hotKeys.register(.escape, handlers: HotKeyHandlers(press: action))
