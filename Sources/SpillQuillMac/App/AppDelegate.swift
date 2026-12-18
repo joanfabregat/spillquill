@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Only while it is open.
     private var setupWindow: SetupWindow?
     private var shortcut: GlobalShortcut?
+    private var microphone: MicrophoneChoice?
     private var sync: SettingsSync?
     private var updates: Updates?
     private var relaunchGate: RelaunchGate?
@@ -63,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The Globe key only starts working once Accessibility is allowed, which happens outside the app.
     private func permissionsMayHaveChanged() {
         mainWindow?.refresh()
+        microphone?.refresh()
         setupWindow?.refresh()
         shortcut?.activate()
         if shortcut?.errorMessage == nil { controller?.clearProblem(fixedBy: .shortcutSettings) }
@@ -199,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             press: { gesture.press() }, release: { gesture.release() }, interrupt: { gesture.interrupt() }
         )
         self.shortcut = shortcut
+        self.microphone = microphone
         if Edition.usesAccessibility {
             permissionObserver = DistributedNotificationCenter.default().addObserver(
                 forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
@@ -234,7 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
         if vendors.ready.isEmpty {
             let setupWindow = SetupWindow(
-                vendors: vendorSetup, shortcut: shortcut, selectVendor: select,
+                vendors: vendorSetup, shortcut: shortcut, microphone: microphone, selectVendor: select,
                 fix: { [weak self] in self?.fix($0) }, onClose: { [weak self] in
                     // Later, because the window is still busy closing.
                     Task { self?.setupWindow = nil }

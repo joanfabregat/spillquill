@@ -28,12 +28,15 @@ final class MicrophoneRecording: @unchecked Sendable {
         AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
     }
 
-    /// Prepares everything but does not turn the microphone on yet.
-    init(url: URL, microphoneID: String) throws {
+    /// Prepares everything but does not turn the microphone on yet. Without a URL, it only measures the loudness.
+    init(url: URL?, microphoneID: String) throws {
         self.microphoneID = microphoneID
-        let file = try RecordingFile(url)
+        let file = try url.map(RecordingFile.init)
         self.file = file
-        format = file.inputFormat
+        guard let format = file?.inputFormat ?? AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1) else {
+            throw RecorderError.couldNotStart
+        }
+        self.format = format
 
         // Unretained is safe: `stop()` runs at the latest in `deinit`, and no audio arrives after it.
         try Self.check(AudioQueueNewInput(
@@ -99,9 +102,9 @@ final class MicrophoneRecording: @unchecked Sendable {
         audio.frameLength = AVAudioFrameCount(samples.count)
         let power = samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)
         lock.withLock {
-            guard let file, !hasFailed else { return }
+            guard !hasFailed else { return }
             do {
-                try file.write(audio)
+                try file?.write(audio)
                 frames += AVAudioFramePosition(samples.count)
                 decibels = 10 * log10(max(power, 1e-16))
             } catch {

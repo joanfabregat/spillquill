@@ -31,7 +31,7 @@ The App Store's rules leave out three things that the copy from GitHub can do, w
 - It shows the recording bubble next to the text cursor, instead of at the bottom of the screen.
 - It can use the Globe key as the dictation shortcut.
 
-Open SpillQuill. It helps you set up a service and choose a dictation shortcut, then asks to use the microphone.
+Open SpillQuill. It helps you set up a service, allow and choose the microphone, and pick a dictation shortcut. AirPods and other Bluetooth microphones start with a delay, so your Mac’s own microphone is the better choice.
 
 ## Use
 

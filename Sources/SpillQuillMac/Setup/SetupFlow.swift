@@ -1,12 +1,12 @@
 import Observation
 import SpillQuillCore
 
-/// Where the user is in the three steps of the first launch.
+/// Where the user is in the four steps of the first launch.
 @MainActor
 @Observable
 final class SetupFlow {
     enum Step: Int, CaseIterable {
-        case services = 1, key, trial
+        case services = 1, permissions, key, trial
     }
 
     private(set) var step = Step.services
