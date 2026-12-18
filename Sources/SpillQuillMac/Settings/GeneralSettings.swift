@@ -5,6 +5,7 @@ struct GeneralSettings: View {
     let system: SystemStatus
     let sync: SettingsSync?
     let icons: MenuBarIconChoice
+    let updates: Updates?
 
     var body: some View {
         Form {
@@ -24,6 +25,7 @@ struct GeneralSettings: View {
                 }
                 if let sync { SyncSettings(sync: sync) }
             }
+            if let updates { UpdateSettings(updates: updates) }
         }
         .formStyle(.grouped)
     }

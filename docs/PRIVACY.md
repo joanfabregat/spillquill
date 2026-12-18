@@ -24,6 +24,7 @@ The audio is deleted from your Mac once it is transcribed. If that fails, it is 
 ## Other connections
 
 - If you turn on Parakeet, SpillQuill downloads it from Hugging Face, which sees your IP address.
+- The copy of SpillQuill downloaded from GitHub looks for updates once a day, unless you turn that off under **General**. It reads the list of versions from GitHub, which sees your IP address and the version of SpillQuill that you use. New versions are downloaded from GitHub too. The App Store updates the other copy.
 
 ## Your choices
 

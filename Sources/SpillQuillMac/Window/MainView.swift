@@ -15,6 +15,7 @@ struct MainView: View {
     let vendors: VendorSetup
     let sync: SettingsSync?
     let icons: MenuBarIconChoice
+    let updates: Updates?
     let microphone: MicrophoneChoice
     let selectVendor: @MainActor (Vendor) -> Void
     let fix: @MainActor (Problem.Remedy) -> Void
@@ -48,7 +49,7 @@ struct MainView: View {
         case .transcripts: TranscriptsView(model: transcripts, history: history, shortcut: shortcut)
         case .statistics: StatisticsView(model: statistics)
         case .general:
-            GeneralSettings(system: system, sync: sync, icons: icons)
+            GeneralSettings(system: system, sync: sync, icons: icons, updates: updates)
         case .dictation:
             DictationSettings(
                 system: system, recorder: recorder, shortcut: shortcut, microphone: microphone, fix: fix

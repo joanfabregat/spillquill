@@ -59,6 +59,41 @@ enum MenuPanels {
     }
 }
 
+/// A new version, at the top of the menu in a purple-tinted row. Only in the edition from GitHub.
+struct UpdateBanner: View {
+    let title: String
+    let detail: String
+    let isEnabled: Bool
+    let action: @MainActor () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 0) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.white, .purple)
+                    .frame(width: MenuPanels.textInset - MenuPanels.markInset - 4, alignment: .leading)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 13, weight: .semibold))
+                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 7)
+            .padding(.leading, 4)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .background(.purple.opacity(0.14), in: .rect(cornerRadius: 8))
+        .padding(.leading, MenuPanels.markInset - 4)
+        .padding(.trailing, MenuPanels.trailingInset - 4)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 /// The app's icon and name, what it is doing, and how to dictate.
 struct MenuHeader: View {
     enum Badge {

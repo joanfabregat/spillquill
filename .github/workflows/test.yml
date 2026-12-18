@@ -24,6 +24,10 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/test.sh
+      - name: Try the packaging, without signing
+        run: scripts/package.sh 0.0.0-test
+        env:
+          SPILLQUILL_DMG_LAYOUT: plain
       - name: Test the Mac App Store edition
         run: scripts/test.sh
         env:

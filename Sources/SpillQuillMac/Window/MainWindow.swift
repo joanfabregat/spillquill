@@ -57,7 +57,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     init(
         settings: AppSettings, history: HistoryStore, usage: UsageStore, transcripts: TranscriptsModel,
         shortcut: GlobalShortcut, vendors: VendorSetup, sync: SettingsSync?,
-        icons: MenuBarIconChoice, microphone: MicrophoneChoice,
+        icons: MenuBarIconChoice, updates: Updates?, microphone: MicrophoneChoice,
         selectVendor: @escaping @MainActor (Vendor) -> Void,
         fix: @escaping @MainActor (Problem.Remedy) -> Void
     ) {
@@ -67,7 +67,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
             system: system, recorder: shortcutRecorder,
             languages: LanguagesForm(settings: settings), vocabulary: VocabularyForm(settings: settings),
             replacements: ReplacementsForm(settings: settings), history: HistoryForm(history: history),
-            shortcut: shortcut, vendors: vendors, sync: sync, icons: icons,
+            shortcut: shortcut, vendors: vendors, sync: sync, icons: icons, updates: updates,
             microphone: microphone, selectVendor: selectVendor, fix: fix
         )
         let hosting = NSHostingController(rootView: view)

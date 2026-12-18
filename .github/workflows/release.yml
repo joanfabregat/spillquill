@@ -1,0 +1,131 @@
+name: Release
+
+# Publishes each version tag, such as v0.1.0-beta.2, as a GitHub release of the full edition: a signed and notarized
+# disk image, and then tells installed copies about it. testflight.yml sends the same tag to the App Store, so one
+# tag makes both releases. The notes are the tag's message.
+# The newest download is always at https://github.com/joanfabregat/spillquill/releases/latest/download/SpillQuill.dmg
+# See docs/RELEASING.md.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+# Two releases at once could each publish a list of versions without the other.
+concurrency: release
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    # Holds the signing secrets. Only version tags may use it.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # The build number is the number of commits, as in testflight.yml.
+      - name: Read the version from the tag
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then
+            echo "Unexpected tag: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "SPILLQUILL_BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          # The checkout keeps a lightweight copy of the tag, without its message.
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git for-each-ref "refs/tags/$GITHUB_REF_NAME" --format='%(contents:subject)%0a%0a%(contents:body)' \
+            > "$RUNNER_TEMP/notes.md"
+      - name: Check that the keys for updates are set
+        env:
+          HAS_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
+          PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+        run: |
+          if [ "$HAS_PRIVATE_KEY" != true ] || [ -z "$PUBLIC_KEY" ]; then
+            echo "Set SPARKLE_PRIVATE_KEY and SPARKLE_PUBLIC_KEY first. See docs/RELEASING.md." >&2
+            exit 1
+          fi
+      - run: scripts/test.sh
+      - name: Sign, notarize and package
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          # The same App Store Connect API key as testflight.yml.
+          NOTARY_KEY: ${{ secrets.APPLE_API_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          PROVISIONING_PROFILE: ${{ secrets.PROVISIONING_PROFILE }}
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          export NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8"
+          export SPILLQUILL_PROFILE="$RUNNER_TEMP/spillquill.provisionprofile"
+          trap 'security delete-keychain "$keychain" || true; rm -f "$RUNNER_TEMP/certificate.p12" "$NOTARY_KEY_FILE" "$SPILLQUILL_PROFILE"' EXIT
+          [ -n "$PROVISIONING_PROFILE" ] || { echo "Set PROVISIONING_PROFILE first. See docs/RELEASING.md." >&2; exit 1; }
+          [ -n "$NOTARY_KEY" ] || { echo "Set the App Store Connect API key first. See docs/RELEASING.md." >&2; exit 1; }
+          # Only the secrets are private: the app must stay readable for everyone who installs it.
+          (
+            umask 077
+            printf '%s' "$PROVISIONING_PROFILE" | base64 --decode > "$SPILLQUILL_PROFILE"
+            printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+            printf '%s\n' "$NOTARY_KEY" > "$NOTARY_KEY_FILE"
+          )
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          SPILLQUILL_SIGN_IDENTITY="$(security find-identity -v -p codesigning "$keychain" \
+            | awk '/Developer ID Application/ { print $2; exit }')"
+          [ -n "$SPILLQUILL_SIGN_IDENTITY" ] || { echo "No Developer ID Application certificate" >&2; exit 1; }
+          export SPILLQUILL_SIGN_IDENTITY
+          scripts/package.sh "$VERSION"
+      - name: Write the list of versions for installed copies
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: scripts/appcast.sh "$VERSION" "$RUNNER_TEMP/notes.md"
+      # Only stored here. The next job publishes it, once the download exists.
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: build/appcast
+          retention-days: 7
+      # Last, so that the whole job can run again if anything fails. Betas are full releases, not prereleases, so
+      # that the link to the newest download also finds them; installed copies only get a beta if they run one.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "build/release/SpillQuill-$VERSION.dmg" build/release/SpillQuill.dmg
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "build/release/SpillQuill-$VERSION.dmg" build/release/SpillQuill.dmg \
+              --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" "build/release/SpillQuill-$VERSION.dmg" build/release/SpillQuill.dmg \
+              --verify-tag --latest --title "SpillQuill $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+              --repo "$GITHUB_REPOSITORY"
+          fi
+
+  # Has no access to the signing secrets.
+  announce:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

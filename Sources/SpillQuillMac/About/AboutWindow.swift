@@ -3,13 +3,14 @@ import SwiftUI
 
 /// Opens from the menu, as in 5pm.
 final class AboutWindow: NSWindow, NSWindowDelegate {
-    init() {
+    /// Nil in the App Store edition, and in builds that cannot update themselves.
+    init(updates: Updates?) {
         super.init(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         isRestorable = false
         title = "About SpillQuill"
         delegate = self
-        contentViewController = NSHostingController(rootView: AboutView())
+        contentViewController = NSHostingController(rootView: AboutView(updates: updates))
     }
 
     func show() {
@@ -26,6 +27,8 @@ final class AboutWindow: NSWindow, NSWindowDelegate {
 }
 
 struct AboutView: View {
+    let updates: Updates?
+
     var body: some View {
         VStack(spacing: 6) {
             Image(nsImage: NSApp.applicationIconImage)
@@ -36,6 +39,7 @@ struct AboutView: View {
             Text("Version \(Self.version)")
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
+            if let updates { UpdateButton(updates: updates).padding(.top, 4) }
             Text("Dictation for your Mac, with the engine you choose.").padding(.top, 8)
             Text("Made by Joan Fabrégat").padding(.top, 8)
             Link("spillquill.joanfabregat.com", destination: AppIdentity.website)
@@ -52,7 +56,28 @@ struct AboutView: View {
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
     }
+}
 
+/// Looks for a new version, or installs the one that was found, and says how that went.
+struct UpdateButton: View {
+    let updates: Updates
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Button(Self.title(for: updates)) {
+                if updates.available == nil { updates.checkNow() } else { updates.install() }
+            }
+            .disabled(updates.status == .checking)
+            if let note = UpdateSettings.note(for: updates) {
+                Text(note).font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    static func title(for updates: Updates) -> String {
+        guard let version = updates.available else { return "Check for Updates…" }
+        return UpdateSettings.installTitle(for: updates, version: version)
+    }
 }
 
 /// The licenses of the open-source code and model that SpillQuill uses, as the bundle script copies them.
