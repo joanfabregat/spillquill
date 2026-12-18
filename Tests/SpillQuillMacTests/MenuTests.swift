@@ -62,6 +62,18 @@ struct MenuTests {
         #expect(try item("Parakeet").state == .on)
     }
 
+    /// A bare percentage does not say what it counts.
+    @Test func saysThatThePercentageIsTheAccuracy() throws {
+        let (menu, _) = makeMenu()
+        let title = try #require(menu.menu.items.first { $0.title.hasPrefix("OpenAI") }?.attributedTitle)
+        #expect(title.string == "OpenAI\t\(Vendor.openAI.accuracyLabel)")
+        // Smaller than the name.
+        let sizes = [0, title.length - 1].map {
+            (title.attribute(.font, at: $0, effectiveRange: nil) as? NSFont)?.pointSize
+        }
+        #expect(sizes == [NSFont.menuFont(ofSize: 0).pointSize, 10])
+    }
+
     @Test func shortTitlesStayAsTheyAre() {
         #expect(MenuText.title(for: "Hello there") == "Hello there")
         #expect(MenuText.title(for: String(repeating: "a", count: 50)).count == 50)

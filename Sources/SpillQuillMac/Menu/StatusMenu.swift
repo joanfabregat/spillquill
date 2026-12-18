@@ -187,13 +187,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             let item = add(vendor.name, isEnabled: controller.state != .transcribing) { [actions] in
                 actions.selectVendor(vendor)
             }
-            if let accuracy = vendor.measuredAccuracy {
+            if vendor.measuredAccuracy != nil {
                 // While offline, Parakeet transcribes, but the check mark stays on the chosen vendor.
                 let parakeetDetail = isOffline ? "in use now" : "on this Mac"
                 item.attributedTitle = Self.title(
                     vendor.name, detail: vendor == .parakeet ? parakeetDetail : nil,
-                    trailing: accuracy.formatted(.percent.precision(.fractionLength(1))),
-                    tab: trailingTab
+                    // Small, as a side note to the name.
+                    trailing: vendor.accuracyLabel, trailingFont: .menuFont(ofSize: 10), tab: trailingTab
                 )
             }
             item.toolTip = "\(vendor.modelName), \(vendor.accuracyLabel) in our test"
@@ -246,9 +246,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
     }
 
-    /// A gray detail after the title, and a gray figure lined up on the right edge of the menu.
+    /// A gray detail after the title, and gray text lined up on the right edge of the menu, in `trailingFont` if given.
     private static func title(
-        _ title: String, detail: String? = nil, trailing: String? = nil, tab: Double
+        _ title: String, detail: String? = nil, trailing: String? = nil, trailingFont: NSFont? = nil, tab: Double
     ) -> NSAttributedString {
         let style = NSMutableParagraphStyle()
         style.tabStops = [NSTextTab(textAlignment: .right, location: tab)]
@@ -257,6 +257,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         gray[.foregroundColor] = NSColor.secondaryLabelColor
         let text = NSMutableAttributedString(string: title, attributes: plain)
         if let detail { text.append(NSAttributedString(string: " · \(detail)", attributes: gray)) }
+        if let trailingFont { gray[.font] = trailingFont }
         if let trailing { text.append(NSAttributedString(string: "\t\(trailing)", attributes: gray)) }
         return text
     }
