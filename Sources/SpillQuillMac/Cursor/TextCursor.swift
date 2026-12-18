@@ -1,5 +1,6 @@
 #if FullEdition
 import ApplicationServices
+import Synchronization
 
 /// Finds where typed text would appear, in whichever app is in front.
 ///
@@ -10,13 +11,25 @@ enum TextCursor {
     private static let textRoles = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole]
 
     /// The cursor, or else the text field it is in. Measured from the top left of the main screen.
-    /// Nil if the app does not say, as some browser-based apps do not. They can be made to, but that
-    /// switches on their screen reader mode, which changes how they look and slows them down.
+    /// Nil if the app does not say. Apps built on web technology, such as Claude, Slack or VS Code, only say once
+    /// asked to describe their interface, which `askToDescribe` does the first time.
     static func locate(frontApp: pid_t?) -> CGRect? {
         // macOS itself often cannot say which field is active, while the app in front can.
         let field = focusedElement(of: AXUIElementCreateSystemWide())
             ?? frontApp.flatMap { focusedElement(of: AXUIElementCreateApplication($0)) }
+        if field == nil, let frontApp { askToDescribe(frontApp) }
         return field.flatMap { locate(in: $0) }
+    }
+
+    private static let asked = Mutex<Set<pid_t>>([])
+
+    /// Electron apps keep their interface hidden from Accessibility until this is set. They take a moment to
+    /// answer, so the next look finds the field. Other apps ignore it. Once per app, since it stays set.
+    private static func askToDescribe(_ app: pid_t) {
+        guard asked.withLock({ $0.insert(app).inserted }) else { return }
+        let element = AXUIElementCreateApplication(app)
+        AXUIElementSetMessagingTimeout(element, timeout)
+        AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 
     private static func focusedElement(of owner: AXUIElement) -> AXUIElement? {

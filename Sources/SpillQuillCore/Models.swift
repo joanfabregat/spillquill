@@ -46,10 +46,15 @@ public struct TranscriptionOptions: Equatable, Sendable {
     public var keywords: [String]
     /// Only for the local model. The online ones decide this themselves.
     public var leavesOutFillers: Bool
+    /// Only for Microsoft, which can replace swear words with asterisks. The others always write what was said.
+    public var hidesSwearWords: Bool
 
-    public init(languages: [String] = [], keywords: [String] = [], leavesOutFillers: Bool = true) {
+    public init(
+        languages: [String] = [], keywords: [String] = [], leavesOutFillers: Bool = true, hidesSwearWords: Bool = false
+    ) {
         self.languages = languages
         self.keywords = keywords
         self.leavesOutFillers = leavesOutFillers
+        self.hidesSwearWords = hidesSwearWords
     }
 }
