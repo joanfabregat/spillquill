@@ -80,6 +80,8 @@ struct AppSettingsTests {
             settings.restoreReplacement(replacement, at: 1)
         }
         settings.restoreTerm("four", at: 9)
+        // Added again since, spelled differently.
+        settings.restoreTerm("Two", at: 0)
         let reloaded = AppSettings(defaults: storage.defaults)
         #expect(reloaded.vocabulary == ["one", "two", "three", "four"])
         #expect(reloaded.replacements.map(\.heard) == ["one", "two", "three"])

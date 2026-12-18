@@ -68,6 +68,18 @@ struct GeminiTranscriberTests {
         #expect(GeminiTranscriber.locale(for: "zh") == "cmn-Hans-CN")
         #expect(GeminiTranscriber.locale(for: "no") == "nb-NO")
         #expect(GeminiTranscriber.locale(for: "br") == nil)
+        #expect(GeminiTranscriber.locale(for: "et") == "et-EE")
+        #expect(GeminiTranscriber.locale(for: "ne") == "ne-NP")
+        for locale in TranscriptionLanguage.codes.compactMap(GeminiTranscriber.locale) {
+            #expect(!locale.hasSuffix("-"))
+        }
+    }
+
+    @Test func acceptsAnHourOfAudio() {
+        // Measured with the recorder's settings: 24 kHz mono AAC at 32 kbit/s.
+        #expect(GeminiTranscriber.maximumFileSize > 14_766_729)
+        // As text, and with room for the vocabulary, it still has to fit in 20 MB.
+        #expect(GeminiTranscriber.maximumFileSize * 4 / 3 < 19_900_000)
     }
 }
 

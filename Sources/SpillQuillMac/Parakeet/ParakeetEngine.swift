@@ -10,6 +10,7 @@ actor ParakeetEngine: Transcribing {
     /// Everything that was downloaded. Deleting this folder removes Parakeet completely.
     nonisolated let folder: URL
     private var loading: Task<AsrManager, any Error>?
+    private var transcriptions = 0
 
     init(directory: URL) {
         // The library insists on this name for the last part.
@@ -47,9 +48,13 @@ actor ParakeetEngine: Transcribing {
 
     /// Gives the memory back.
     func unload() async {
-        let manager = try? await loading?.value
+        // First, so that whoever needs the model from now on loads it again instead of getting an empty one.
+        let unloaded = loading
         loading = nil
-        await manager?.cleanup()
+        guard let manager = try? await unloaded?.value else { return }
+        // A transcription that is still running keeps its model, which goes away by itself afterwards.
+        guard transcriptions == 0 else { return }
+        await manager.cleanup()
     }
 
     func delete() async throws {
@@ -63,6 +68,8 @@ actor ParakeetEngine: Transcribing {
         try Task.checkCancellation()
         // Otherwise the library would start downloading again in the middle of a dictation.
         guard isDownloaded else { throw TranscriptionError.modelProblem }
+        transcriptions += 1
+        defer { transcriptions -= 1 }
         do {
             let manager = try await manager()
             await manager.setCustomVocabulary(options.keywords.map { CustomVocabularyTerm(text: $0) })
@@ -95,8 +102,8 @@ actor ParakeetEngine: Transcribing {
         do {
             return try await task.value
         } catch {
-            // Try again next time.
-            loading = nil
+            // Try again next time, unless another attempt has started already.
+            if loading == task { loading = nil }
             throw error
         }
     }

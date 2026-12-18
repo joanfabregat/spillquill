@@ -109,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             vendor: { vendors.current },
             isOffline: { fallback.isActive }
         ))
+        parakeet?.onReady = { [weak controller] in controller?.clearProblem(fixedBy: .vendorSettings) }
         let select: @MainActor (Vendor) -> Void = { [weak controller] in
             vendors.select($0)
             parakeet?.selectionChanged()
