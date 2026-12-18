@@ -40,6 +40,17 @@ final class FakeMicrophones: MicrophoneListing {
 
     var connected = [desk, headset]
     var systemDefault: Microphone? = desk
+    var builtIn: Microphone?
+    var bluetooth: Set<String> = []
+
+    func isBluetooth(_ microphone: Microphone) -> Bool { bluetooth.contains(microphone.id) }
+}
+
+final class FakeLevel: MicrophoneLevel {
+    var averagePower: Float = -15
+    var isStopped = false
+
+    func stop() { isStopped = true }
 }
 
 @MainActor

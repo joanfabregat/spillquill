@@ -33,6 +33,8 @@ struct SetupTests {
         choice.add(.openAI)
         #expect(!flow.showsServiceMessage)
         flow.goOn()
+        #expect(flow.step == .permissions)
+        flow.goOn()
         #expect(flow.step == .key)
         flow.goOn()
         flow.goOn()
@@ -44,20 +46,36 @@ struct SetupTests {
     @Test func canBeSkipped() {
         let (flow, _, _) = makeFlow()
         flow.skip()
-        #expect(flow.step == .key)
+        #expect(flow.step == .permissions)
+    }
+
+    @Test func knowsWhichPermissionsAreMissing() {
+        let access = FakeMicrophone()
+        access.status = .undecided
+        hotKeys.isAccessibilityAllowed = false
+        let system = SystemStatus(access: access, isAccessibilityAllowed: { [hotKeys] in hotKeys.isAccessibilityAllowed })
+        system.refresh()
+        #expect(system.missing == (Edition.usesAccessibility ? [.microphone, .accessibility] : [.microphone]))
+        access.status = .allowed
+        system.refresh()
+        #expect(system.missing == (Edition.usesAccessibility ? [.accessibility] : []))
+        hotKeys.isAccessibilityAllowed = true
+        system.refresh()
+        #expect(system.missing.isEmpty)
     }
 
     @Test func goesOnWhileParakeetDownloads() async {
         let (flow, _, parakeet) = makeFlow(model: FakeModel { try await Task.sleep(for: .seconds(60)) })
         parakeet.turnOn()
         flow.goOn()
-        #expect(flow.step == .key)
+        #expect(flow.step == .permissions)
         parakeet.cancel()
     }
 
     #if FullEdition
     @Test func suggestsTheGlobeKey() {
         let (flow, _, _) = makeFlow(ready: [.openAI])
+        flow.goOn()
         flow.goOn()
         #expect(shortcut.current == .globe)
     }
@@ -66,6 +84,7 @@ struct SetupTests {
     @Test func globeKeyWaitsForThePermission() {
         hotKeys.isAccessibilityAllowed = false
         let (flow, _, _) = makeFlow(ready: [.openAI])
+        flow.goOn()
         flow.goOn()
         #expect(shortcut.chosen == .globe)
         #expect(Array(hotKeys.registered.values) == [.standard])
@@ -78,6 +97,7 @@ struct SetupTests {
         hotKeys.isAccessibilityAllowed = false
         let (flow, _, _) = makeFlow(ready: [.openAI])
         flow.goOn()
+        flow.goOn()
         shortcut.change(to: .standard)
         flow.goBack()
         flow.goOn()
@@ -86,6 +106,7 @@ struct SetupTests {
     #else
     @Test func storeEditionKeepsTheShortcut() {
         let (flow, _, _) = makeFlow(ready: [.openAI])
+        flow.goOn()
         flow.goOn()
         #expect(shortcut.chosen == .standard)
         #expect(shortcut.errorMessage == nil)
