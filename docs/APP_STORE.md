@@ -24,7 +24,7 @@ Keep it in step with the app. Do not mention what only the full edition can do.
 - **Price:** Free
 - **Keywords:** dictation,speech to text,voice typing,transcribe,transcription,voice,offline,private,menu bar
 - **Support:** https://github.com/joanfabregat/spillquill/issues
-- **Privacy policy:** https://github.com/joanfabregat/spillquill/blob/main/docs/PRIVACY.md
+- **Privacy policy:** https://spillquill.joanfabregat.com/privacy
 - **Screenshots:** 1 to 10, of 1280 × 800, 1440 × 900, 2560 × 1600 or 2880 × 1800 pixels. Show no real transcripts or names.
 
 Description:

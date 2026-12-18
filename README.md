@@ -48,7 +48,7 @@ Open SpillQuill. It helps you set up a service and choose a dictation shortcut, 
 - API keys are kept in your Mac's Keychain.
 - You can sync your personal dictionary, replacements and languages between your Macs with iCloud, under **General**. It is off until you turn it on. API keys are never synced.
 
-The full text is in the [privacy policy](docs/PRIVACY.md).
+The full text is in the [privacy policy](https://spillquill.joanfabregat.com/privacy).
 
 ## Build it yourself
 
