@@ -33,33 +33,15 @@ Make a new profile when the certificate changes. The profile contains your team 
 
 ### The key for updates
 
-Updates are signed with a key of their own, apart from Apple's. Installed copies use it to check that an update comes from you. Create it in Terminal, in this folder. macOS may ask you to allow access to your Keychain.
+Updates are signed with a key of their own, apart from Apple's. Installed copies use it to check that an update comes from you. Create it once, in Terminal, in this folder:
 
-1. Create the key. The private part goes into your login Keychain. The account name keeps it apart from the keys of other apps.
+```bash
+scripts/setup-update-key.sh
+```
 
-   ```bash
-   swift package resolve
-   keys=.build/artifacts/sparkle/Sparkle/bin/generate_keys
-   $keys --account spillquill
-   ```
+It creates the key in your login Keychain, gives both parts to GitHub, and never prints the private part. macOS may ask for your Keychain password. At the end it shows a copy in Finder, in case you want a backup, and deletes it once you press Return.
 
-2. Give GitHub both parts. The public part is not a secret, so it is a variable, next to the secret that it belongs to.
-
-   ```bash
-   gh variable set SPARKLE_PUBLIC_KEY --env release --body "$($keys --account spillquill -p)"
-   folder="$(mktemp -d)"
-   $keys --account spillquill -x "$folder/spillquill-updates.key"
-   gh secret set SPARKLE_PRIVATE_KEY --env release < "$folder/spillquill-updates.key"
-   ```
-
-3. Back it up: run `open "$folder"` and add the file to your password manager. GitHub never shows the secret again.
-4. Delete the exported file:
-
-   ```bash
-   rm -r "$folder"
-   ```
-
-If the key is ever lost, make a new one and keep the same Apple certificate for that release. Installed copies accept a new key only if the app is still signed by the same Apple team. If both change at once, everyone has to install the app by hand.
+A backup is optional. If the key is lost, make a new one with the same script: installed copies accept a new key as long as the app is still signed by the same Apple team. Only if both changed at once would everyone have to install the app by hand.
 
 ### The page with the list of versions
 

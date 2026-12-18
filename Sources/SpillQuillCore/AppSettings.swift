@@ -15,6 +15,8 @@ public final class AppSettings {
     public private(set) var leavesOutFillers = true {
         didSet { changed(oldValue, leavesOutFillers) }
     }
+    /// Whether Microsoft replaces swear words with asterisks. Stays on this Mac, like the rest of the Microsoft setup.
+    public private(set) var hidesSwearWords = false
 
     /// Called after a change to anything that is synced.
     @ObservationIgnored var onChange: (() -> Void)?
@@ -27,6 +29,7 @@ public final class AppSettings {
         static let replacements = "replacements"
         static let microsoftEndpoint = "microsoftEndpoint"
         static let leavesOutFillers = "leavesOutFillers"
+        static let hidesSwearWords = "hidesSwearWords"
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -37,6 +40,7 @@ public final class AppSettings {
             .compactMap { try? Validation.term($0) }.withoutDuplicates()
         microsoftEndpoint = defaults.string(forKey: Key.microsoftEndpoint) ?? ""
         leavesOutFillers = defaults.object(forKey: Key.leavesOutFillers) as? Bool ?? true
+        hidesSwearWords = defaults.bool(forKey: Key.hidesSwearWords)
         if let data = defaults.object(forKey: Key.replacements) as? Data {
             replacements = (try? JSONDecoder().decode([Replacement].self, from: data)) ?? []
         }
@@ -64,6 +68,11 @@ public final class AppSettings {
     public func setLeavesOutFillers(_ value: Bool) {
         leavesOutFillers = value
         defaults.set(value, forKey: Key.leavesOutFillers)
+    }
+
+    public func setHidesSwearWords(_ value: Bool) {
+        hidesSwearWords = value
+        defaults.set(value, forKey: Key.hidesSwearWords)
     }
 
     public func removeTerm(_ term: String) {
@@ -127,7 +136,7 @@ public final class AppSettings {
         let hasBuiltIn = vocabulary.contains { $0.caseInsensitiveCompare(Self.builtInTerm) == .orderedSame }
         return TranscriptionOptions(
             languages: languages, keywords: vocabulary + (hasBuiltIn ? [] : [Self.builtInTerm]),
-            leavesOutFillers: leavesOutFillers
+            leavesOutFillers: leavesOutFillers, hidesSwearWords: hidesSwearWords
         )
     }
 

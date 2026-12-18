@@ -103,11 +103,14 @@ public struct MicrosoftTranscriber: Transcribing {
             let enhancedMode = Mode()
             let locales: [String]?
             let phraseList: Phrases?
+            /// Microsoft replaces swear words with asterisks unless told not to.
+            let profanityFilterMode: String
         }
         let definition = Definition(
             // Microsoft takes one language at most, and then hears nothing else.
             locales: options.languages.count == 1 ? options.languages : nil,
-            phraseList: options.keywords.isEmpty ? nil : .init(phrases: options.keywords)
+            phraseList: options.keywords.isEmpty ? nil : .init(phrases: options.keywords),
+            profanityFilterMode: options.hidesSwearWords ? "Masked" : "None"
         )
         return String(decoding: try JSONEncoder().encode(definition), as: UTF8.self)
     }

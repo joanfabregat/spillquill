@@ -97,9 +97,22 @@ struct VendorSettings: View {
     @ViewBuilder private func details(_ vendor: Vendor) -> some View {
         if let apiKey = setup.apiKey(vendor) {
             APIKeyDetails(apiKey: apiKey, choice: setup.choice)
+            if vendor == .microsoft { SwearWordsToggle(settings: setup.settings) }
         } else if let parakeet = setup.parakeet {
             ParakeetDetails(model: parakeet, choice: setup.choice, settings: setup.settings)
         }
+    }
+}
+
+private struct SwearWordsToggle: View {
+    let settings: AppSettings
+
+    var body: some View {
+        Toggle("Hide swear words", isOn: Binding(
+            get: { settings.hidesSwearWords }, set: { settings.setHidesSwearWords($0) }
+        ))
+        .toggleStyle(.checkbox)
+        NoteText("Microsoft replaces them with asterisks. The other engines always write what you said.")
     }
 }
 

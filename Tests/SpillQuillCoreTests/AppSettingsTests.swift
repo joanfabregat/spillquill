@@ -29,6 +29,13 @@ struct AppSettingsTests {
         #expect(emptied.replacements.isEmpty)
     }
 
+    @Test func showsSwearWordsUnlessAsked() {
+        let settings = AppSettings(defaults: storage.defaults)
+        #expect(!settings.transcriptionOptions.hidesSwearWords)
+        settings.setHidesSwearWords(true)
+        #expect(AppSettings(defaults: storage.defaults).transcriptionOptions.hidesSwearWords)
+    }
+
     @Test func toleratesDamagedData() throws {
         storage.defaults.set(["en", 4, "nonsense", "en"], forKey: "transcriptionLanguages")
         storage.defaults.set(["Good", "<bad>", Date()], forKey: "vocabulary")
