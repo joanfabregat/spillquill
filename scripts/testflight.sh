@@ -67,12 +67,14 @@ else
 fi
 echo "Set the What to Test note"
 
-api GET "/apps/$APP_ID/betaGroups?filter%5BisInternalGroup%5D=false&fields%5BbetaGroups%5D=name&limit=200" \
-    | jq -r '.data[] | "\(.id) \(.attributes.name)"' | while read -r group name; do
-        api POST "/betaGroups/$group/relationships/builds" \
-            "$(jq -n --arg build "$build" '{data: [{type: "builds", id: $build}]}')" >/dev/null
-        echo "Added the build to $name"
-    done
+# Not /apps/<id>/betaGroups, which accepts no filters.
+groups="$(api GET "/betaGroups?filter%5Bapp%5D=$APP_ID&filter%5BisInternalGroup%5D=false&fields%5BbetaGroups%5D=name&limit=200")" \
+    || { echo "Could not list the TestFlight groups: $groups" >&2; exit 1; }
+jq -r '.data[] | "\(.id) \(.attributes.name)"' <<<"$groups" | while read -r group name; do
+    api POST "/betaGroups/$group/relationships/builds" \
+        "$(jq -n --arg build "$build" '{data: [{type: "builds", id: $build}]}')" >/dev/null
+    echo "Added the build to $name"
+done
 
 # Apple reviews one build of a version at a time, and usually lets later builds of the same version through at
 # once. A refusal here leaves the build in its groups, waiting to be submitted by hand, so it only warns.
