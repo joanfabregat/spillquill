@@ -41,12 +41,25 @@ ln -s /Applications "$out/image/Applications"
 tiffutil -cathidpicheck macos/dmg/background.png macos/dmg/background@2x.png \
     -out "$out/image/.background/background.tiff" > /dev/null
 
+# disk_image <hdiutil arguments>: tries again for a while, because macOS is sometimes busy with the disk, for example
+# when Spotlight or Finder reads it. Says what went wrong each time, and leaves hdiutil's answer in $said.
+disk_image() {
+    tries=1
+    until said="$(hdiutil "$@" 2>&1)"; do
+        echo "hdiutil $1 failed, try $tries of 10: $said" >&2
+        [ "$tries" -lt 10 ] || return 1
+        tries=$((tries + 1))
+        sleep 3
+    done
+}
+
 # Writable first, so that the window can be laid out, with room for Finder's notes.
 megabytes=$(($(du -sm "$out/image" | cut -f1) + 20))
-hdiutil create -quiet -volname "$volume" -srcfolder "$out/image" -fs HFS+ -format UDRW -size "${megabytes}m" \
+disk_image create -ov -volname "$volume" -srcfolder "$out/image" -fs HFS+ -format UDRW -size "${megabytes}m" \
     "$work/rw.dmg"
 # Under /Volumes, where Finder sees it. It may be "SpillQuill 1" if another SpillQuill disk is open.
-mount="$(hdiutil attach -readwrite -noverify -noautoopen "$work/rw.dmg" | awk -F "\t" '/\/Volumes\// { print $NF }')"
+disk_image attach -readwrite -noverify -noautoopen "$work/rw.dmg"
+mount="$(printf '%s\n' "$said" | awk -F "\t" '/\/Volumes\// { print $NF }')"
 [ -d "$mount" ] || { echo "Could not mount the disk image" >&2; exit 1; }
 
 # Finder finds the disk by the name it was mounted under.
@@ -106,14 +119,8 @@ if [ "${SPILLQUILL_SAVE_LAYOUT:-}" = 1 ]; then
     echo "Saved the layout as macos/dmg/DS_Store"
 fi
 rm -rf "$mount/.fseventsd" "$mount/.Trashes"
-# Spotlight or Finder may still be reading the disk, and then macOS refuses to let go of it for a moment.
-tries=1
-until hdiutil detach -quiet "$mount"; do
-    [ "$tries" -lt 10 ] || { echo "The disk image stayed busy" >&2; exit 1; }
-    tries=$((tries + 1))
-    sleep 3
-done
-hdiutil convert -quiet "$work/rw.dmg" -format UDZO -imagekey zlib-level=9 -o "$image"
+disk_image detach "$mount"
+disk_image convert "$work/rw.dmg" -ov -format UDZO -imagekey zlib-level=9 -o "$image"
 
 if [ "$identity" = "-" ]; then
     echo "Built $image for a trial run: not signed for distribution."
