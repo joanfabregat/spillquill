@@ -1,3 +1,5 @@
+// The list of versions is only made for the GitHub edition, and the tool it needs comes with Sparkle.
+#if FullEdition
 import CryptoKit
 import Foundation
 import Testing
@@ -115,3 +117,5 @@ struct AppcastTests {
         #expect(try Data(contentsOf: feed) == before)
     }
 }
+
+#endif
