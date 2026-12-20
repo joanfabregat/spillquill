@@ -49,7 +49,8 @@ public final class SettingsSync {
         self.cloud = cloud
         self.defaults = defaults
         self.now = now
-        isOn = defaults.bool(forKey: Self.isOnKey)
+        // On unless the user turned it off.
+        isOn = defaults.object(forKey: Self.isOnKey) as? Bool ?? true
         state = defaults.data(forKey: Self.stateKey).flatMap { try? JSONDecoder().decode(SyncState.self, from: $0) }
         settings.onChange = { [weak self] in self?.settingsChanged() }
         cloud.onEvent = { [weak self] in self?.received($0) }
@@ -60,6 +61,13 @@ public final class SettingsSync {
         cloud.refresh()
         record()
         exchange()
+    }
+
+    /// Asks macOS to send and fetch the settings soon, and merges what it already has. macOS decides when it really
+    /// talks to iCloud; what arrives later is merged when it does.
+    public func syncNow() {
+        guard isOn else { return }
+        start()
     }
 
     /// What is on this device and what is in iCloud are put together. Nothing is lost on either side.
