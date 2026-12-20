@@ -102,12 +102,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
     var isOpen: Bool { window.isVisible }
 
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        askToCloseOrQuit()
-        return false
-    }
-
-    /// Closing the window can look like quitting, and the other way around: SpillQuill keeps running in the menu bar.
+    /// Command-Q, while the window is open: quitting can look like closing the window, as SpillQuill keeps running
+    /// in the menu bar. Closing the window does not ask.
     func askToCloseOrQuit() {
         // Already asking, or waiting for another answer.
         guard window.attachedSheet == nil else { return NSSound.beep() }
