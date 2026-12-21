@@ -68,7 +68,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
             languages: LanguagesForm(settings: settings), vocabulary: VocabularyForm(settings: settings),
             replacements: ReplacementsForm(settings: settings), history: HistoryForm(history: history),
             shortcut: shortcut, vendors: vendors, sync: sync, icons: icons, updates: updates,
-            microphone: microphone, selectVendor: selectVendor, fix: fix
+            microphone: microphone, settings: settings, selectVendor: selectVendor, fix: fix
         )
         let hosting = NSHostingController(rootView: view)
         hosting.sceneBridgingOptions = [.title, .toolbars]

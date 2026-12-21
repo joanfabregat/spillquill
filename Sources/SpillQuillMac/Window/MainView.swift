@@ -17,6 +17,7 @@ struct MainView: View {
     let icons: MenuBarIconChoice
     let updates: Updates?
     let microphone: MicrophoneChoice
+    let settings: AppSettings
     let selectVendor: @MainActor (Vendor) -> Void
     let fix: @MainActor (Problem.Remedy) -> Void
 
@@ -52,7 +53,7 @@ struct MainView: View {
             GeneralSettings(system: system, sync: sync, icons: icons, updates: updates)
         case .dictation:
             DictationSettings(
-                system: system, recorder: recorder, shortcut: shortcut, microphone: microphone, fix: fix
+                system: system, recorder: recorder, shortcut: shortcut, microphone: microphone, settings: settings, fix: fix
             )
         case .vendors:
             VendorSettings(setup: vendors, select: selectVendor)

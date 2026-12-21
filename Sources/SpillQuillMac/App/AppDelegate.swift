@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hotKeys = SystemHotKeys()
         let shortcut = GlobalShortcut(defaults: .standard, hotKeys: hotKeys)
         let microphone = MicrophoneChoice(defaults: .standard, microphones: SystemMicrophones())
-        let output = Edition.makeOutput()
+        let output = Edition.makeOutput(settings: settings)
         let controller = DictationController(services: .init(
             recordingFormat: { vendors.current?.recordingFormat },
             microphone: SystemMicrophone(),

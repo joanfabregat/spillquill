@@ -26,6 +26,17 @@ final class PasterTests {
         #expect(pasted == "Dictated text")
     }
 
+    @Test func fitsTheTextBeforeTheCursor() async {
+        let paster = Paster(pasteboard: pasteboard, keyboard: keyboard, losesTypedText: { false }, textBefore: { "end" })
+        #expect(await paster.paste("The next part.") == .pasted)
+        #expect(keyboard.typed == [" the next part."])
+    }
+
+    @Test func leavesTheTextAloneWhenTheContextIsUnknown() async {
+        #expect(await makePaster().paste("dictated text") == .pasted)
+        #expect(keyboard.typed == ["dictated text"])
+    }
+
     private func fillWithTwoItems() {
         let first = NSPasteboardItem()
         first.setString("Old", forType: .string)
