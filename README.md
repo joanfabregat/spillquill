@@ -40,6 +40,7 @@ Open SpillQuill. It helps you set up a service, allow and choose the microphone,
 - You can choose another shortcut, and the microphone, under **Dictation**.
 - Add names and unusual words under **Personal Dictionary**, so that they are spelled right.
 - Your latest transcripts are in the menu. Click one to copy it.
+- The SpillQuill window has them all, with this week's numbers. Click the microphone at the bottom to dictate into the window, or **Add More** on a transcript to continue it. The settings are in a window of their own: **⌘,**.
 
 ## Privacy
 
