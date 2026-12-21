@@ -55,7 +55,7 @@ chmod +x "$work/bin/"*
 run() {
     : >"$work/log"
     PATH="$work/bin:$PATH" FAKE_LOG="$work/log" FAKE_LOCALIZATIONS="$localizations" FAKE_GROUPS="$groups" \
-        FAKE_REVIEW="$review" VERSION=0.1.0 BUILD=1 ASC_KEY="$work/key.p8" ASC_KEY_ID=key ASC_ISSUER_ID=issuer \
+        FAKE_REVIEW="$review" PLATFORM="${platform:-}" VERSION=0.1.0 BUILD=1 ASC_KEY="$work/key.p8" ASC_KEY_ID=key ASC_ISSUER_ID=issuer \
         scripts/testflight.sh 2>&1
 }
 fail() { printf '%s\n' "FAILED: $1" "--- output" "$output" "--- requests" "$(cat "$work/log")" >&2; exit 1; }
@@ -67,6 +67,7 @@ two_groups='{"data":[{"id":"group1","attributes":{"name":"Public beta"}},{"id":"
 localizations='{"data":[{"id":"note1","attributes":{"locale":"en-US"}}]}' groups="$two_groups" review=accepted
 output="$(run)" || fail "a normal release"
 requested "PATCH /betaBuildLocalizations/note1"
+requested "filter%5BpreReleaseVersion.platform%5D=MAC_OS"
 requested "POST /betaGroups/group1/relationships/builds"
 requested "POST /betaGroups/group2/relationships/builds"
 printed "Added the build to Public beta"
@@ -77,6 +78,13 @@ localizations='{"data":[]}' groups='{"data":[]}' review=refused
 output="$(run)" || fail "no groups, and a refused review"
 requested "POST /betaBuildLocalizations"
 printed "::warning::Beta App Review did not take build 1: Another build is in review"
+
+# The iPhone, iPad and Watch build of the same version is a build of its own.
+platform=IOS
+output="$(run)" || fail "an iPhone build"
+requested "filter%5BpreReleaseVersion.platform%5D=IOS"
+printed "Build 0.1.0 (1) for IOS: VALID"
+platform=
 
 groups=refused
 if output="$(run)"; then fail "refused groups must fail"; fi

@@ -19,3 +19,7 @@ ENABLE_USER_SCRIPT_SANDBOXING = YES
 ALWAYS_SEARCH_USER_PATHS = NO
 INFOPLIST_KEY_CFBundleDisplayName = SpillQuill
 INFOPLIST_KEY_NSMicrophoneUsageDescription = SpillQuill listens only while you dictate.
+// The icon is macos/AppIcon.svg drawn edge to edge: iOS and watchOS round or circle it themselves.
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+// No encryption beyond HTTPS, so TestFlight asks no export question.
+INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO
