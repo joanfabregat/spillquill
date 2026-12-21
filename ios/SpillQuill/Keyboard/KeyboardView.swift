@@ -322,7 +322,7 @@ private struct EnginePanel: View {
                 Color.secondary.opacity(0.25).frame(height: 1)
                 step(1, "Open the SpillQuill app")
                 Color.secondary.opacity(0.25).frame(height: 1)
-                step(2, "Tap Settings, then Dictation Engine")
+                step(2, "Tap Settings, then Speech to Text")
                 Color.secondary.opacity(0.25).frame(height: 1)
                 step(3, "Add a key, and pick it “In the keyboard”")
             }

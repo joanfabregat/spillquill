@@ -208,7 +208,7 @@ struct SetupView: View {
                 .frame(maxWidth: .infinity).padding(.top, 40)
             Spacer()
             title("Dictate here, in the app",
-                  "Tap the microphone, speak, and copy or share the text. The SpillQuill keyboard needs an online engine: to dictate in other apps, add a key in Settings › Dictation Engine, then set up the keyboard.")
+                  "Tap the microphone, speak, and copy or share the text. The SpillQuill keyboard needs an online engine: to dictate in other apps, add a key in Settings › Speech to Text, then set up the keyboard.")
             Spacer()
             PrimaryButton(title: "Start dictating") { model.finishSetup() }
                 .padding(.horizontal, 22).padding(.bottom, 24)

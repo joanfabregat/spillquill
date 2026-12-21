@@ -18,8 +18,8 @@ enum SettingsPage: CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: "General"
-        case .dictation: "Dictation"
-        case .vendors: "Dictation Engine"
+        case .dictation: "Recording"
+        case .vendors: "Speech to Text"
         case .languages: "Languages"
         case .vocabulary: "Personal Dictionary"
         case .replacements: "Replacements"
