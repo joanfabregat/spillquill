@@ -251,7 +251,8 @@ private struct WideCard: View {
     private var meta: String {
         let time = transcript.createdAt.formatted(.dateTime.hour().minute())
         let words = transcript.text.split(whereSeparator: \.isWhitespace).count
-        return "\(time) · \(words) \(words == 1 ? "word" : "words")"
+        let place = transcript.device == .watch ? " · Apple Watch" : ""
+        return "\(time)\(place) · \(words) \(words == 1 ? "word" : "words")"
     }
 
     private var actions: some View {

@@ -151,8 +151,13 @@ private struct TextCard: View {
                     Text(transcript.text)
                         .font(Ink.words(18)).foregroundStyle(Ink.text)
                         .lineLimit(4).multilineTextAlignment(.leading)
-                    Text(transcript.createdAt, format: .dateTime.hour().minute())
-                        .font(.footnote).foregroundStyle(Ink.secondary)
+                    HStack(spacing: 4) {
+                        if transcript.device == .watch {
+                            Image(systemName: "applewatch").accessibilityLabel("From Apple Watch")
+                        }
+                        Text(transcript.createdAt, format: .dateTime.hour().minute())
+                    }
+                    .font(.footnote).foregroundStyle(Ink.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)

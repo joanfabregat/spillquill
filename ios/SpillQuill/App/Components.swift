@@ -78,12 +78,13 @@ extension View {
 }
 
 extension Transcript {
-    /// "Today at 18:42, written by Microsoft".
+    /// "Today at 18:42, written by Microsoft", and "on Apple Watch" for the Watch's.
     var caption: String {
         let time = createdAt.formatted(.dateTime.hour().minute())
         let day = Calendar.current.isDateInToday(createdAt) ? "Today"
             : Calendar.current.isDateInYesterday(createdAt) ? "Yesterday"
             : createdAt.formatted(.dateTime.weekday(.wide).day().month(.wide))
-        return "\(day) at \(time)" + (vendor.map { ", written by \($0.name)" } ?? "")
+        let place = device == .watch ? " on Apple Watch" : ""
+        return "\(day) at \(time)\(place)" + (vendor.map { ", written by \($0.name)" } ?? "")
     }
 }

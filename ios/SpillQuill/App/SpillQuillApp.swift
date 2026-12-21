@@ -54,7 +54,12 @@ final class AppModel {
         sync = SettingsSync(settings: services.settings, cloud: cloud, defaults: services.defaults)
         isSettingUp = !services.defaults.bool(forKey: "setUp")
         connect()
+        watch = WatchLink { [unowned self] in self.services }
+        watch?.start()
     }
+
+    /// Hands the Apple Watch the engine, key and settings, and takes in the texts it dictated.
+    @ObservationIgnored private var watch: WatchLink?
 
     /// Picks up the texts that the keyboard added while the app was in the background.
     func refresh() {
@@ -64,6 +69,8 @@ final class AppModel {
         cloud = ICloudStore(defaults: services.defaults)
         sync = SettingsSync(settings: services.settings, cloud: cloud, defaults: services.defaults)
         connect()
+        // A key removed in the Watch's absence, for example.
+        watch?.send()
     }
 
     func finishSetup() {
@@ -94,7 +101,7 @@ final class AppModel {
             path.removeAll { $0 == .transcript(id) }
             try? services.history.remove(id)
         } else {
-            try? services.history.replace(Transcript(id: id, parts: pieces, createdAt: old.createdAt, vendor: old.vendor))
+            try? services.history.replace(Transcript(id: id, parts: pieces, createdAt: old.createdAt, vendor: old.vendor, device: old.device))
         }
     }
 
@@ -134,7 +141,7 @@ final class AppModel {
                 addingTo = nil
                 let pieces = old.pieces + [transcript.text]
                 try? services.history.remove(transcript.id)
-                try? services.history.replace(Transcript(id: id, parts: pieces, createdAt: old.createdAt, vendor: transcript.vendor ?? old.vendor))
+                try? services.history.replace(Transcript(id: id, parts: pieces, createdAt: old.createdAt, vendor: transcript.vendor ?? old.vendor, device: old.device))
                 justAdded = (id, pieces.count - 1)
                 return
             }

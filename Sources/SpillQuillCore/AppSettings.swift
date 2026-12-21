@@ -117,7 +117,7 @@ public final class AppSettings {
     }
 
     /// Takes over what comes from another device. Leaves out what this version does not accept.
-    func apply(languages: [String], vocabulary: [String], replacements: [Replacement], leavesOutFillers: Bool) {
+    public func apply(languages: [String], vocabulary: [String], replacements: [Replacement], leavesOutFillers: Bool) {
         let languages = languages.filter { (try? Validation.language($0)) == $0 }.withoutDuplicates()
         let vocabulary = vocabulary.filter { (try? Validation.term($0)) == $0 }.withoutDuplicates()
         if languages != self.languages { try? setLanguages(languages) }
