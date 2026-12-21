@@ -1,9 +1,10 @@
 import AVFAudio
 import SwiftUI
 
-/// The first launch: a service and its key, the microphone, the keyboard, and a place to try it.
+/// The first launch: an engine (an online one with its key, or Parakeet), the microphone, the keyboard, and a place
+/// to try it. With Parakeet alone the keyboard step is left for later: the keyboard needs an online engine.
 struct SetupView: View {
-    enum Step: Int { case welcome, service, microphone, keyboard, tryIt }
+    enum Step: Int { case welcome, service, microphone, keyboard, tryIt, keyboardLater }
 
     let model: AppModel
     @State private var step = Step.welcome
@@ -16,7 +17,7 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if step != .welcome, step != .tryIt {
-                    Button { go(Step(rawValue: step.rawValue - 1) ?? .welcome) } label: {
+                    Button { go(step == .keyboardLater ? .microphone : Step(rawValue: step.rawValue - 1) ?? .welcome) } label: {
                         Image(systemName: "chevron.left").font(.system(size: 20, weight: .medium))
                             .foregroundStyle(Ink.text).frame(width: 44, height: 44)
                     }
@@ -45,6 +46,7 @@ struct SetupView: View {
         case .microphone: microphone
         case .keyboard: keyboard
         case .tryIt: tryIt
+        case .keyboardLater: keyboardLater
         }
     }
 
@@ -64,30 +66,18 @@ struct SetupView: View {
     }
 
     private var service: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            title("Who writes it down?", "You use your own key and pay the service directly.")
+        let parakeet = model.parakeet
+        return VStack(alignment: .leading, spacing: 0) {
+            title("Who writes it down?", "An online engine with your own key works everywhere. Parakeet is free, but only in this app.")
             List {
                 Section {
                     ForEach(Vendor.byAccuracy(Vendor.online)) { option in
-                        Button { choose(option) } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: vendor == option ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 24))
-                                    .foregroundStyle(vendor == option ? Ink.honey : Ink.secondary)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(option.name).font(.headline).foregroundStyle(Ink.text)
-                                    Text(option.accuracyText).font(.footnote).foregroundStyle(Ink.secondary)
-                                }
-                                Spacer()
-                                if model.services.vendors.ready.contains(option) {
-                                    Label("Key saved", systemImage: "key").font(.footnote).foregroundStyle(Ink.good)
-                                }
-                            }
-                        }
-                        .inkRow()
+                        engineRow(option, detail: option.accuracyText, ready: model.services.vendors.ready.contains(option))
                     }
+                } header: {
+                    Text("Online, in the app and the keyboard")
                 }
-                if let form, !model.services.vendors.ready.contains(vendor) {
+                if let form, vendor != .parakeet, !model.services.vendors.ready.contains(vendor) {
                     Section {
                         KeyFields(form: form).inkRow()
                     } footer: {
@@ -98,23 +88,65 @@ struct SetupView: View {
                         .padding(.top, 6)
                     }
                 }
+                Section {
+                    engineRow(.parakeet, detail: "Free, offline, a \(Parakeet.sizeText) download", ready: parakeet.status == .ready)
+                } header: {
+                    Text("On this \(Ink.device), in the app only")
+                } footer: {
+                    if vendor == .parakeet {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if case .failed(let message) = parakeet.status { Text(message).foregroundStyle(Ink.honey) }
+                            Explanation(
+                                symbol: "keyboard",
+                                text: "iOS gives keyboards too little memory for Parakeet, so the SpillQuill keyboard stays off until you add a key for an online engine. You can do that later in Settings."
+                            )
+                        }
+                        .padding(.top, 6)
+                    }
+                }
             }
             .inkList()
-            if model.services.vendors.ready.contains(vendor) {
-                PrimaryButton(title: "Continue") {
-                    model.services.vendors.select(vendor)
-                    go(.microphone)
+            Group {
+                if vendor == .parakeet {
+                    PrimaryButton(title: parakeet.status == .ready ? "Continue" : "Download and continue") {
+                        if parakeet.status == .ready { parakeet.isUsed = true } else if !parakeet.isWorking { parakeet.turnOn() }
+                        go(.microphone)
+                    }
+                } else if model.services.vendors.ready.contains(vendor) {
+                    PrimaryButton(title: "Continue") {
+                        model.services.vendors.select(vendor)
+                        go(.microphone)
+                    }
+                } else if let form {
+                    PrimaryButton(title: "Test and continue", isWorking: form.isTesting) {
+                        Task { if await form.save() { go(.microphone) } }
+                    }
+                    .disabled(!form.canSave).opacity(form.canSave ? 1 : 0.5)
                 }
-                .padding(.horizontal, 22).padding(.bottom, 24)
-            } else if let form {
-                PrimaryButton(title: "Test and continue", isWorking: form.isTesting) {
-                    Task { if await form.save() { go(.microphone) } }
+            }
+            .padding(.horizontal, 22).padding(.bottom, 24)
+        }
+        .onAppear { if form == nil, vendor != .parakeet { choose(model.services.vendors.current ?? .microsoft) } }
+    }
+
+    private func engineRow(_ option: Vendor, detail: String, ready: Bool) -> some View {
+        Button { choose(option) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: vendor == option ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 24))
+                    .foregroundStyle(vendor == option ? Ink.honey : Ink.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(option.name).font(.headline).foregroundStyle(Ink.text)
+                    Text(detail).font(.footnote).foregroundStyle(Ink.secondary)
                 }
-                .disabled(!form.canSave).opacity(form.canSave ? 1 : 0.5)
-                .padding(.horizontal, 22).padding(.bottom, 24)
+                Spacer()
+                if ready {
+                    Label(option == .parakeet ? "Downloaded" : "Key saved", systemImage: option == .parakeet ? "checkmark" : "key")
+                        .font(.footnote).foregroundStyle(Ink.good)
+                }
             }
         }
-        .onAppear { if form == nil { choose(model.services.vendors.current ?? .microsoft) } }
+        .inkRow()
     }
 
     private var microphone: some View {
@@ -128,14 +160,17 @@ struct SetupView: View {
             .frame(maxWidth: .infinity).padding(.top, 40)
             Spacer()
             title("Let SpillQuill hear you",
-                  "It listens only after you tap the microphone, and stops when you tap again. Your voice goes to \(vendor.name), and nowhere else.")
+                  vendor == .parakeet
+                  ? "It listens only after you tap the microphone, and stops when you tap again. Your voice stays on this \(Ink.device)."
+                  : "It listens only after you tap the microphone, and stops when you tap again. Your voice goes to \(vendor.name), and nowhere else.")
             Spacer()
             PrimaryButton(title: "Continue") {
                 Task {
                     if AVAudioApplication.shared.recordPermission == .undetermined {
                         _ = await AVAudioApplication.requestRecordPermission()
                     }
-                    go(.keyboard)
+                    // With Parakeet alone the keyboard cannot dictate yet.
+                    go(model.services.vendors.current == nil ? .keyboardLater : .keyboard)
                 }
             }
             .padding(.horizontal, 22).padding(.bottom, 24)
@@ -161,6 +196,22 @@ struct SetupView: View {
                 SecondaryButton(title: "Do this later") { model.finishSetup() }
             }
             .padding(.horizontal, 22).padding(.bottom, 24)
+        }
+    }
+
+    /// With Parakeet alone: no keyboard guide, since the keyboard needs an online engine.
+    private var keyboardLater: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Image(systemName: "keyboard")
+                .font(.system(size: 46)).foregroundStyle(Ink.secondary)
+                .frame(width: 120, height: 120).background(Ink.card, in: .circle)
+                .frame(maxWidth: .infinity).padding(.top, 40)
+            Spacer()
+            title("Dictate here, in the app",
+                  "Tap the microphone, speak, and copy or share the text. The SpillQuill keyboard needs an online engine: to dictate in other apps, add a key in Settings › Dictation Engine, then set up the keyboard.")
+            Spacer()
+            PrimaryButton(title: "Start dictating") { model.finishSetup() }
+                .padding(.horizontal, 22).padding(.bottom, 24)
         }
     }
 
@@ -195,7 +246,7 @@ struct SetupView: View {
 
     private func choose(_ option: Vendor) {
         vendor = option
-        form = KeyForm(services: model.services, vendor: option)
+        form = option == .parakeet ? nil : KeyForm(services: model.services, vendor: option)
     }
 
     private func go(_ next: Step) { step = next }

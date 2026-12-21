@@ -10,6 +10,7 @@ struct KeyboardView: View {
             case .none: EmptyView()
             case .recents: RecentsPanel(model: model)
             case .help: HelpPanel(model: model)
+            case .engine: EnginePanel(model: model)
             }
             row.frame(height: KeyboardModel.rowHeight)
         }
@@ -39,7 +40,11 @@ struct KeyboardView: View {
                 } else {
                     Key(name: "Recent texts", symbol: "clock.arrow.circlepath") { model.toggle(.recents) }
                 }
-                Center(dictation: dictation)
+                if model.hasEngine || dictation.isBusy {
+                    Center(dictation: dictation)
+                } else {
+                    EngineOff(open: model.panel == .engine) { model.toggle(.engine) }
+                }
                 DeleteKey(model: model).opacity(dictation.isBusy ? 0.4 : 1).disabled(dictation.isBusy)
                 Key(name: "Return", symbol: "return") { model.newLine() }
                     .opacity(dictation.isBusy ? 0.4 : 1).disabled(dictation.isBusy)
@@ -258,6 +263,68 @@ private struct HelpPanel: View {
                 step(2, "Tap Settings, then Keyboard")
                 Color.secondary.opacity(0.25).frame(height: 1)
                 step(3, "Turn on Allow Full Access")
+            }
+            .background(Color(uiColor: .tertiarySystemBackground), in: .rect(cornerRadius: 14))
+        }
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Text("\(number)")
+                .font(.footnote.weight(.bold)).foregroundStyle(Ink.background)
+                .frame(width: 24, height: 24).background(Ink.honey, in: .circle)
+            Text(text).font(.subheadline).foregroundStyle(Color.primary)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 43)
+    }
+}
+
+/// In place of the microphone when the keyboard has no online engine, for example after setting up with Parakeet
+/// alone. It stays in the middle, and tapping it says how to turn dictation on.
+private struct EngineOff: View {
+    let open: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "mic.slash").font(.system(size: 16, weight: .semibold))
+                Text("Needs an online engine").font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(Color.secondary)
+            .padding(.leading, 10).padding(.trailing, 14)
+            .frame(height: 40)
+            .background(Color.secondary.opacity(open ? 0.3 : 0.18), in: .capsule)
+            .frame(maxWidth: .infinity, minHeight: KeyboardModel.rowHeight)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dictation is off: the keyboard needs an online engine")
+        .accessibilityHint("Shows how to turn it on")
+    }
+}
+
+/// How to give the keyboard an online engine. The keyboard cannot open the app, so it gives the steps.
+private struct EnginePanel: View {
+    let model: KeyboardModel
+
+    var body: some View {
+        VStack(spacing: 6) {
+            PanelHeader(title: "Dictate here with an online engine") { model.panel = .none }
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Parakeet works only inside SpillQuill: iOS gives keyboards too little memory for it.")
+                    .font(.footnote).foregroundStyle(Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12)
+                    .frame(height: 58, alignment: .center)
+                Color.secondary.opacity(0.25).frame(height: 1)
+                step(1, "Open the SpillQuill app")
+                Color.secondary.opacity(0.25).frame(height: 1)
+                step(2, "Tap Settings, then Dictation Engine")
+                Color.secondary.opacity(0.25).frame(height: 1)
+                step(3, "Add a key, and pick it “In the keyboard”")
             }
             .background(Color(uiColor: .tertiarySystemBackground), in: .rect(cornerRadius: 14))
         }

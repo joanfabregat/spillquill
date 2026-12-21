@@ -63,7 +63,7 @@ final class KeyboardViewController: UIInputViewController {
 @MainActor
 @Observable
 final class KeyboardModel {
-    enum Panel: Equatable { case none, recents, help }
+    enum Panel: Equatable { case none, recents, help, engine }
 
     static let rowHeight: CGFloat = 56
     static let padding: CGFloat = 8
@@ -90,6 +90,8 @@ final class KeyboardModel {
 
     var needsGlobe: Bool { keyboard?.needsInputModeSwitchKey ?? false }
     var recents: [Transcript] { Array(services.history.transcripts.prefix(4)) }
+    /// The keyboard needs an online engine with a key. Parakeet works only in the app.
+    var hasEngine: Bool { services.vendors.current != nil }
 
     var height: CGFloat {
         let row = Self.rowHeight + 2 * Self.padding
@@ -97,6 +99,7 @@ final class KeyboardModel {
         case .none: return row
         case .recents: return row + 46 + CGFloat(max(recents.count, 1)) * 50
         case .help: return row + 46 + 3 * 44
+        case .engine: return row + 46 + 58 + 3 * 44
         }
     }
 
