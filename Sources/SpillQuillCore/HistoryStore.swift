@@ -42,6 +42,27 @@ public final class HistoryStore {
         try PrivateFiles.replace(file, with: JSONEncoder().encode(transcripts))
     }
 
+    /// Puts the transcript in place of the one with its id, or first if that one is gone.
+    public func replace(_ transcript: Transcript) throws {
+        if let index = transcripts.firstIndex(where: { $0.id == transcript.id }) {
+            transcripts[index] = transcript
+        } else {
+            transcripts = Array(([transcript] + transcripts).prefix(limit))
+        }
+        try save()
+    }
+
+    public func remove(_ id: Transcript.ID) throws {
+        guard transcripts.contains(where: { $0.id == id }) else { return }
+        transcripts.removeAll { $0.id == id }
+        try save()
+    }
+
+    private func save() throws {
+        try PrivateFiles.createDirectory(directory)
+        try PrivateFiles.replace(file, with: JSONEncoder().encode(transcripts))
+    }
+
     public func clear() throws {
         // Deleting works even when the disk is full. If it fails, the list still shows what is on disk.
         try PrivateFiles.delete(file)
