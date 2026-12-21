@@ -1,69 +1,51 @@
 import SwiftUI
 import SpillQuillCore
 
+/// One panel: this week's numbers, the transcripts, and the record button. The statistics open at the side.
 struct MainView: View {
-    @Bindable var navigation: Navigation
+    static let panelWidth: CGFloat = 340
+
+    @Bindable var window: WindowModel
     let transcripts: TranscriptsModel
     let statistics: StatisticsModel
-    let system: SystemStatus
-    let recorder: ShortcutRecorder
-    let languages: LanguagesForm
-    let vocabulary: VocabularyForm
-    let replacements: ReplacementsForm
     let history: HistoryForm
     let shortcut: GlobalShortcut
-    let vendors: VendorSetup
-    let sync: SettingsSync?
-    let icons: MenuBarIconChoice
-    let updates: Updates?
-    let microphone: MicrophoneChoice
-    let selectVendor: @MainActor (Vendor) -> Void
-    let fix: @MainActor (Problem.Remedy) -> Void
 
     // Only standard containers and controls, which take on Liquid Glass by themselves where macOS has it.
     var body: some View {
-        NavigationSplitView {
-            List(selection: $navigation.page) {
-                row(.transcripts)
-                row(.statistics)
-                Section("Settings") {
-                    ForEach(Page.settings) { row($0) }
+        HStack(spacing: 0) {
+            TranscriptsView(
+                model: transcripts, window: window, history: history, statistics: statistics, shortcut: shortcut
+            )
+            .frame(minWidth: 460)
+            .background(Color(nsColor: .windowBackgroundColor))
+            if window.showsStatistics {
+                Divider()
+                // At the side, like the inspector of Notes or Finder, so that the transcripts stay in view.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Statistics").font(.headline).padding([.horizontal, .top], 16)
+                    StatisticsView(model: statistics, isCompact: true)
                 }
+                .frame(width: Self.panelWidth)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .background(.background.secondary)
+                .transition(.move(edge: .trailing))
             }
-            .frame(minWidth: 190)
-            .toolbar(removing: .sidebarToggle)
-            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
-        } detail: {
-            detail.navigationTitle((navigation.page ?? .transcripts).title)
         }
-        .frame(minWidth: 720, minHeight: 480)
-        .onChange(of: navigation.page) { recorder.stop() }
-    }
-
-    private func row(_ page: Page) -> some View {
-        Label(page.title, systemImage: page.symbolName).tag(page)
-    }
-
-    @ViewBuilder private var detail: some View {
-        switch navigation.page ?? .transcripts {
-        case .transcripts: TranscriptsView(model: transcripts, history: history, shortcut: shortcut)
-        case .statistics: StatisticsView(model: statistics)
-        case .general:
-            GeneralSettings(system: system, sync: sync, icons: icons, updates: updates)
-        case .dictation:
-            DictationSettings(
-                system: system, recorder: recorder, shortcut: shortcut, microphone: microphone, fix: fix
-            )
-        case .vendors:
-            VendorSettings(setup: vendors, select: selectVendor)
-        case .languages: LanguageSettings(form: languages)
-        case .vocabulary: VocabularySettings(form: vocabulary)
-        case .replacements: ReplacementSettings(form: replacements)
-        case .privacy: PrivacySettings(
-                form: history, vendor: vendors.choice.current, usesICloud: sync?.isOn ?? false
-            )
-        case .permissions: PermissionSettings(system: system, fix: fix)
+        .navigationTitle("SpillQuill")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Statistics", systemImage: "chart.bar.xaxis") {
+                    withAnimation { window.showsStatistics.toggle() }
+                }
+                .help(window.showsStatistics ? "Hide Statistics" : "Show Statistics")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Settings", systemImage: "gearshape") { window.openSettings() }
+                    .help("Settings")
+            }
         }
+        .frame(minHeight: 480)
     }
 }
 

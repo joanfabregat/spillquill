@@ -13,6 +13,13 @@ struct SyncSettings: View {
             )
         }
         ErrorText(message: Self.message(for: sync.problem))
+        if sync.isOn {
+            LabeledContent {
+                Button("Sync Now", action: sync.syncNow)
+            } label: {
+                NoteText("SpillQuill syncs by itself. macOS may take a few minutes to send changes to your other Macs.")
+            }
+        }
     }
 
     static func message(for problem: SettingsSync.Problem?) -> String? {

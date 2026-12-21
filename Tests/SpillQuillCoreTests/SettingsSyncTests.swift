@@ -14,7 +14,8 @@ private final class FakeCloud {
             self.data = data
             hasNews = true
         }
-        func refresh() {}
+        var refreshes = 0
+        func refresh() { refreshes += 1 }
     }
 
     private(set) var stored: Data?
@@ -51,7 +52,7 @@ private final class FakeMac {
         sync = SettingsSync(settings: settings, cloud: device, defaults: storage.defaults, now: { clock.tick() })
         cloud.devices.append(device)
         device.data = cloud.stored
-        if isOn { sync.turnOn() }
+        if isOn { sync.start() } else { sync.turnOff() }
     }
 
     /// The same settings after a restart of the app.
@@ -167,6 +168,31 @@ struct SettingsSyncTests {
         #expect(a.settings.replacements.count == 1)
         #expect(b.settings.replacements == a.settings.replacements)
         #expect(!a.settings.leavesOutFillers && !b.settings.leavesOutFillers)
+    }
+
+    /// Also when iCloud's news did not come with an event.
+    @Test func syncsNowWhenAsked() throws {
+        let a = try FakeMac(cloud, clock: clock), b = try FakeMac(cloud, clock: clock)
+        try a.settings.addTerm("SpillQuill")
+        let sent = try #require(a.device.data)
+        b.device.data = sent
+        let refreshes = b.device.refreshes
+        b.sync.syncNow()
+        #expect(b.device.refreshes == refreshes + 1)
+        #expect(b.settings.vocabulary == ["SpillQuill"])
+
+        b.sync.turnOff()
+        b.sync.syncNow()
+        #expect(b.device.refreshes == refreshes + 1)
+    }
+
+    @Test func isOnUntilTurnedOff() throws {
+        let storage = try TemporaryDefaults()
+        let device = FakeCloud.Device()
+        let make = { SettingsSync(settings: AppSettings(defaults: storage.defaults), cloud: device, defaults: storage.defaults) }
+        #expect(make().isOn)
+        make().turnOff()
+        #expect(!make().isOn)
     }
 
     @Test func offMeansOff() throws {

@@ -44,7 +44,7 @@ struct ParakeetFallbackIndicationTests {
             microphone: MicrophoneChoice(defaults: storage.defaults, microphones: FakeMicrophones()),
             vendors: vendors, fallback: fallback,
             actions: .init(
-                copy: { _ in }, selectVendor: { _ in }, discard: { _ in }, fix: { _ in }, openWindow: {},
+                copy: { _ in }, selectVendor: { _ in }, discard: { _ in }, fix: { _ in }, openWindow: {}, openSettings: {},
                 openAbout: {}, quit: {}
             )
         )

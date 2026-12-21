@@ -13,8 +13,28 @@ final class PasterTests {
 
     isolated deinit { pasteboard.releaseGlobally() }
 
-    private func makePaster(delay: Duration = .milliseconds(30)) -> Paster {
-        Paster(pasteboard: pasteboard, keyboard: keyboard, restoreDelay: delay)
+    private func makePaster(delay: Duration = .milliseconds(30), losesTypedText: Bool = false) -> Paster {
+        Paster(pasteboard: pasteboard, keyboard: keyboard, restoreDelay: delay, losesTypedText: { losesTypedText })
+    }
+
+    /// Google Docs in Safari keeps only the first two characters of typed text.
+    @Test func pastesInSafari() async {
+        var pasted: String?
+        keyboard.onSend = { [pasteboard] in pasted = pasteboard.string(forType: .string) }
+        #expect(await makePaster(losesTypedText: true).paste("Dictated text") == .pasted)
+        #expect(keyboard.typed.isEmpty)
+        #expect(pasted == "Dictated text")
+    }
+
+    @Test func fitsTheTextBeforeTheCursor() async {
+        let paster = Paster(pasteboard: pasteboard, keyboard: keyboard, losesTypedText: { false }, textBefore: { "end" })
+        #expect(await paster.paste("The next part.") == .pasted)
+        #expect(keyboard.typed == [" the next part."])
+    }
+
+    @Test func leavesTheTextAloneWhenTheContextIsUnknown() async {
+        #expect(await makePaster().paste("dictated text") == .pasted)
+        #expect(keyboard.typed == ["dictated text"])
     }
 
     private func fillWithTwoItems() {

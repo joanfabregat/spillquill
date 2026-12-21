@@ -33,6 +33,21 @@ public final class HistoryStore {
         try PrivateFiles.replace(file, with: JSONEncoder().encode(transcripts))
     }
 
+    /// Adds the text of one transcript to the end of another, as one dictation continued later, and forgets the
+    /// first. The other keeps its place and its time. Does nothing if either is gone, for example after clearing.
+    public func append(_ added: Transcript.ID, to target: Transcript.ID) throws {
+        guard added != target,
+              let addedIndex = transcripts.firstIndex(where: { $0.id == added }),
+              let targetIndex = transcripts.firstIndex(where: { $0.id == target }) else { return }
+        let old = transcripts[targetIndex]
+        transcripts[targetIndex] = Transcript(
+            id: old.id, parts: old.pieces + transcripts[addedIndex].pieces, createdAt: old.createdAt, vendor: old.vendor
+        )
+        transcripts.remove(at: addedIndex)
+        try PrivateFiles.createDirectory(directory)
+        try PrivateFiles.replace(file, with: JSONEncoder().encode(transcripts))
+    }
+
     /// Fewer than before deletes the oldest ones at once.
     public func setLimit(_ limit: Int) throws {
         self.limit = max(1, limit)

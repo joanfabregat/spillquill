@@ -8,9 +8,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var output: (any TextOutput)?
     private var statusItem: StatusItemController?
     private var mainWindow: MainWindow?
+    private var settingsWindow: SettingsWindow?
+    private var windowModel: WindowModel?
     /// Only while it is open.
     private var setupWindow: SetupWindow?
     private var shortcut: GlobalShortcut?
+    private var microphone: MicrophoneChoice?
     private var sync: SettingsSync?
     private var updates: Updates?
     private var relaunchGate: RelaunchGate?
@@ -28,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return NSApp.terminate(nil)
         }
         NSApp.setActivationPolicy(.accessory)
-        NSApp.mainMenu = MainMenu.make(target: self, action: #selector(openSettings))
+        NSApp.mainMenu = MainMenu.make(target: self, settings: #selector(openSettings), quit: #selector(quit))
         build()
     }
 
@@ -56,13 +59,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let setupWindow { setupWindow.show() } else { mainWindow?.show() }
     }
 
+    /// Command-Q. The menu bar has its own Quit, which does not ask.
+    @objc private func quit() {
+        if let settingsWindow, settingsWindow.isKey {
+            settingsWindow.askToCloseOrQuit()
+        } else if let mainWindow, mainWindow.isOpen {
+            mainWindow.askToCloseOrQuit()
+        } else if let settingsWindow, settingsWindow.isOpen {
+            settingsWindow.askToCloseOrQuit()
+        } else {
+            NSApp.terminate(nil)
+        }
+    }
+
     @objc private func openSettings() {
-        mainWindow?.show(.general)
+        settingsWindow?.show()
     }
 
     /// The Globe key only starts working once Accessibility is allowed, which happens outside the app.
     private func permissionsMayHaveChanged() {
-        mainWindow?.refresh()
+        settingsWindow?.refresh()
+        microphone?.refresh()
         setupWindow?.refresh()
         shortcut?.activate()
         if shortcut?.errorMessage == nil { controller?.clearProblem(fixedBy: .shortcutSettings) }
@@ -92,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hotKeys = SystemHotKeys()
         let shortcut = GlobalShortcut(defaults: .standard, hotKeys: hotKeys)
         let microphone = MicrophoneChoice(defaults: .standard, microphones: SystemMicrophones())
-        let output = Edition.makeOutput()
+        let output = Edition.makeOutput(settings: settings)
         let controller = DictationController(services: .init(
             recordingFormat: { vendors.current?.recordingFormat },
             microphone: SystemMicrophone(),
@@ -107,7 +124,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             cancelKey: EscapeKey(hotKeys: hotKeys),
             beep: { NSSound.beep() },
             vendor: { vendors.current },
-            isOffline: { fallback.isActive }
+            isOffline: { fallback.isActive },
+            append: { try history.append($0, to: $1) }
         ))
         parakeet?.onReady = { [weak controller] in controller?.clearProblem(fixedBy: .vendorSettings) }
         let select: @MainActor (Vendor) -> Void = { [weak controller] in
@@ -144,19 +162,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Left by versions that could count launches.
         UserDefaults.standard.removeObject(forKey: "countsLaunches")
         let icons = MenuBarIconChoice()
+        let historyForm = HistoryForm(history: history)
+        let settingsWindow = SettingsWindow(
+            settings: settings, history: historyForm, shortcut: shortcut, vendors: vendorSetup, sync: sync,
+            icons: icons, updates: updates, microphone: microphone, system: SystemStatus(),
+            selectVendor: select, fix: { [weak self] in self?.fix($0) }
+        )
+        let windowModel = WindowModel(
+            toggle: { [weak controller] in controller?.toggle(into: $0) },
+            cancelRecording: { [weak controller] in controller?.cancel() },
+            cancelTranscribing: { [weak controller] in controller?.cancelTranscription() },
+            level: { [weak controller] in controller?.inputLevel ?? 0 },
+            openSettings: { settingsWindow.show() }
+        )
         let mainWindow = MainWindow(
-            settings: settings, history: history, usage: usage,
+            model: windowModel,
             transcripts: TranscriptsModel(
                 history: history, recordings: recordings,
                 copy: { output.copy($0) },
                 retry: { [weak controller] in controller?.retry($0) },
                 discard: { [weak self] in self?.confirmDiscard($0) }
             ),
-            shortcut: shortcut,
-            vendors: vendorSetup,
-            sync: sync, icons: icons, updates: updates, microphone: microphone,
-            selectVendor: select,
-            fix: { [weak self] in self?.fix($0) }
+            statistics: StatisticsModel(usage: usage), history: historyForm, shortcut: shortcut
         )
         let aboutWindow = AboutWindow(updates: updates)
         let statusMenu = StatusMenu(
@@ -168,6 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 discard: { [weak self] in self?.confirmDiscard($0) },
                 fix: { [weak self] in self?.fix($0) },
                 openWindow: { [weak self] in self?.openMainWindow() },
+                openSettings: { settingsWindow.show() },
                 openAbout: { aboutWindow.show() },
                 quit: { NSApp.terminate(nil) }
             )
@@ -176,7 +204,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller: controller, statusMenu: statusMenu, icons: icons, updates: updates
         )
 
-        controller.onChange = { [weak self] in
+        controller.onChange = { [weak self, weak controller] in
+            if let controller {
+                windowModel.update(
+                    state: controller.state, destination: controller.destination,
+                    startedAt: controller.recordingStartedAt
+                )
+            }
             self?.statusItem?.update()
             self?.updateActivity()
             self?.relaunchGate?.dictationChanged()
@@ -199,6 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             press: { gesture.press() }, release: { gesture.release() }, interrupt: { gesture.interrupt() }
         )
         self.shortcut = shortcut
+        self.microphone = microphone
         if Edition.usesAccessibility {
             permissionObserver = DistributedNotificationCenter.default().addObserver(
                 forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
@@ -219,6 +254,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.output = output
         self.statusItem = statusItem
         self.mainWindow = mainWindow
+        self.settingsWindow = settingsWindow
+        self.windowModel = windowModel
         self.sync = sync
         self.updates = updates
         self.relaunchGate = relaunchGate
@@ -234,7 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
         if vendors.ready.isEmpty {
             let setupWindow = SetupWindow(
-                vendors: vendorSetup, shortcut: shortcut, selectVendor: select,
+                vendors: vendorSetup, shortcut: shortcut, microphone: microphone, selectVendor: select,
                 fix: { [weak self] in self?.fix($0) }, onClose: { [weak self] in
                     // Later, because the window is still busy closing.
                     Task { self?.setupWindow = nil }
@@ -285,8 +322,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func fix(_ remedy: Problem.Remedy) {
         switch remedy {
-        case .vendorSettings: mainWindow?.show(.vendors)
-        case .shortcutSettings: mainWindow?.show(.dictation)
+        case .vendorSettings: settingsWindow?.show(.vendors)
+        case .shortcutSettings: settingsWindow?.show(.dictation)
         case .microphonePermission: SystemSettings.openMicrophone()
         case .accessibilityPermission: Edition.requestAccessibility()
         }

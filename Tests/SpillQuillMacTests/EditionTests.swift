@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import SpillQuillCore
 @testable import SpillQuillMac
 
 @MainActor
@@ -20,7 +21,7 @@ struct EditionTests {
     #if !FullEdition
     @Test func storeEditionOnlyCopies() {
         #expect(!Edition.usesAccessibility)
-        #expect(Edition.makeOutput() is ClipboardOutput)
+        #expect(Edition.makeOutput(settings: AppSettings(defaults: TemporaryDefaults().defaults)) is ClipboardOutput)
         #expect(Edition.locateCursor(frontApp: ProcessInfo.processInfo.processIdentifier) == nil)
     }
 
@@ -44,7 +45,7 @@ struct EditionTests {
     #else
     @Test func fullEditionTypes() {
         #expect(Edition.usesAccessibility)
-        #expect(Edition.makeOutput() is Paster)
+        #expect(Edition.makeOutput(settings: AppSettings(defaults: TemporaryDefaults().defaults)) is Paster)
         #expect(Edition.result.contains("cursor"))
     }
     #endif

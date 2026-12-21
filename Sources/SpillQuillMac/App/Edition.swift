@@ -1,4 +1,5 @@
 import AppKit
+import SpillQuillCore
 
 // SpillQuill comes in two editions. The full one uses the Accessibility permission to type the text and to find the
 // cursor, and updates itself. The Mac App Store does not accept that, so its edition leaves the code out. Build that
@@ -17,7 +18,7 @@ enum Edition {
 
     @MainActor static func requestAccessibility() {}
 
-    @MainActor static func makeOutput() -> any TextOutput { ClipboardOutput(pasteboard: .general) }
+    @MainActor static func makeOutput(settings: AppSettings) -> any TextOutput { ClipboardOutput(pasteboard: .general) }
 
     @MainActor static func watchGlobeKey(_ handlers: HotKeyHandlers) throws -> @MainActor () -> Void {
         throw ShortcutError.unavailable
@@ -47,8 +48,10 @@ enum Edition {
         SystemSettings.openAccessibility()
     }
 
-    @MainActor static func makeOutput() -> any TextOutput {
-        Paster(pasteboard: .general, keyboard: SystemKeyboard())
+    @MainActor static func makeOutput(settings: AppSettings) -> any TextOutput {
+        Paster(pasteboard: .general, keyboard: SystemKeyboard(), textBefore: {
+            settings.fitsContext ? await Paster.textBeforeCursor() : nil
+        })
     }
 
     /// Returns what stops it again.

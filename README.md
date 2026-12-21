@@ -31,7 +31,7 @@ The App Store's rules leave out three things that the copy from GitHub can do, w
 - It shows the recording bubble next to the text cursor, instead of at the bottom of the screen.
 - It can use the Globe key as the dictation shortcut.
 
-Open SpillQuill. It helps you set up a service and choose a dictation shortcut, then asks to use the microphone.
+Open SpillQuill. It helps you set up a service, allow and choose the microphone, and pick a dictation shortcut. AirPods and other Bluetooth microphones start with a delay, so your Mac’s own microphone is the better choice.
 
 ## Use
 
@@ -40,6 +40,7 @@ Open SpillQuill. It helps you set up a service and choose a dictation shortcut, 
 - You can choose another shortcut, and the microphone, under **Dictation**.
 - Add names and unusual words under **Personal Dictionary**, so that they are spelled right.
 - Your latest transcripts are in the menu. Click one to copy it.
+- The SpillQuill window has them all, with this week's numbers. Click the microphone at the bottom to dictate into the window, or **Add More** on a transcript to continue it. The settings are in a window of their own: **⌘,**.
 
 ## Privacy
 
@@ -47,7 +48,8 @@ Open SpillQuill. It helps you set up a service and choose a dictation shortcut, 
 - The latest transcripts are kept on your Mac: 5, unless you choose more under **Privacy**, where you can also delete them.
 - **Statistics** are kept on your Mac too. They are only numbers: words and time for each day and service.
 - API keys are kept in your Mac's Keychain.
-- You can sync your personal dictionary, replacements and languages between your Macs with iCloud, under **General**. It is off until you turn it on. API keys are never synced.
+- With **Context awareness**, under **Dictation**, the copy from GitHub reads the last few characters before your cursor, to add a space or a capital letter where needed. They stay on your Mac. You can turn it off.
+- You can sync your personal dictionary, replacements and languages between your Macs with iCloud, under **General**. It is on unless you turn it off. API keys are never synced.
 
 The full text is in the [privacy policy](https://spillquill.joanfabregat.com/privacy).
 

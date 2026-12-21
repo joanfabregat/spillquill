@@ -7,6 +7,7 @@ struct DictationSettings: View {
     let recorder: ShortcutRecorder
     let shortcut: GlobalShortcut
     let microphone: MicrophoneChoice
+    let settings: AppSettings
     let fix: @MainActor (Problem.Remedy) -> Void
 
     var body: some View {
@@ -25,7 +26,21 @@ struct DictationSettings: View {
                 if shortcut.waiting != nil {
                     Button("Allow Accessibility…") { fix(.accessibilityPermission) }
                 }
-                MicrophonePicker(microphone: microphone)
+                MicrophonePicker(microphone: microphone) {
+                    IconLabel("Microphone", symbol: "mic.fill", color: .red, note: microphone.note)
+                }
+                BluetoothWarningText(microphone: microphone)
+            }
+            if Edition.usesAccessibility {
+                Section {
+                    Toggle(isOn: Binding(get: { settings.fitsContext }, set: { settings.setFitsContext($0) })) {
+                        IconLabel(
+                            "Context awareness", symbol: "text.cursor", color: .teal,
+                            note: "Adds a space or a capital letter to fit the text before the cursor. SpillQuill "
+                                + "reads only the last few characters there, on this Mac."
+                        )
+                    }
+                }
             }
             Section {
                 LabeledContent {
@@ -73,8 +88,9 @@ struct DictationSettings: View {
 }
 
 /// The same choices as in the menu bar.
-private struct MicrophonePicker: View {
+struct MicrophonePicker<Title: View>: View {
     let microphone: MicrophoneChoice
+    @ViewBuilder let label: Title
 
     var body: some View {
         let connected = microphone.connected
@@ -86,18 +102,10 @@ private struct MicrophonePicker: View {
                 Text("\(selected.name) (not connected)").tag(String?.some(selected.id))
             }
         } label: {
-            IconLabel("Microphone", symbol: "mic.fill", color: .red, note: note)
+            label
         }
         if connected.isEmpty, microphone.systemDefault == nil {
             ErrorText(message: "No microphone found.")
-        }
-    }
-
-    private var note: String {
-        if let selected = microphone.selected, microphone.connectedSelection == nil {
-            "\(selected.name) is not connected, so the system default is used until it is."
-        } else {
-            "Only for SpillQuill. Your Mac's sound settings stay as they are."
         }
     }
 
@@ -109,5 +117,37 @@ private struct MicrophonePicker: View {
                 if let found = microphone.connected.first(where: { $0.id == id }) { microphone.select(found) }
             }
         )
+    }
+}
+
+private extension MicrophoneChoice {
+    var note: String {
+        if let selected, connectedSelection == nil {
+            "\(selected.name) is not connected, so the system default is used until it is."
+        } else {
+            "Only for SpillQuill. Your Mac's sound settings stay as they are."
+        }
+    }
+}
+
+/// Suggests the Mac's own microphone, or one with a cable, instead of AirPods and the like.
+struct BluetoothWarningText: View {
+    let microphone: MicrophoneChoice
+
+    var body: some View {
+        if let warning = microphone.bluetoothWarning {
+            HStack(spacing: 12) {
+                Label {
+                    Text(warning.text).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                .font(.callout)
+                Spacer(minLength: 0)
+                if let builtIn = warning.builtIn {
+                    Button("Use \(builtIn.name)") { microphone.select(builtIn) }
+                }
+            }
+        }
     }
 }

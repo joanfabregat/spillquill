@@ -16,6 +16,9 @@ public final class AppSettings {
         didSet { changed(oldValue, leavesOutFillers) }
     }
 
+    /// Whether a transcript is fitted to the text before the cursor, with `ContextFit`. Only for this device.
+    public private(set) var fitsContext = true
+
     /// Called after a change to anything that is synced.
     @ObservationIgnored var onChange: (() -> Void)?
 
@@ -27,6 +30,7 @@ public final class AppSettings {
         static let replacements = "replacements"
         static let microsoftEndpoint = "microsoftEndpoint"
         static let leavesOutFillers = "leavesOutFillers"
+        static let fitsContext = "fitsContext"
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -37,6 +41,7 @@ public final class AppSettings {
             .compactMap { try? Validation.term($0) }.withoutDuplicates()
         microsoftEndpoint = defaults.string(forKey: Key.microsoftEndpoint) ?? ""
         leavesOutFillers = defaults.object(forKey: Key.leavesOutFillers) as? Bool ?? true
+        fitsContext = defaults.object(forKey: Key.fitsContext) as? Bool ?? true
         if let data = defaults.object(forKey: Key.replacements) as? Data {
             replacements = (try? JSONDecoder().decode([Replacement].self, from: data)) ?? []
         }
@@ -59,6 +64,11 @@ public final class AppSettings {
     public func setMicrosoftEndpoint(_ endpoint: String) {
         microsoftEndpoint = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
         defaults.set(microsoftEndpoint, forKey: Key.microsoftEndpoint)
+    }
+
+    public func setFitsContext(_ value: Bool) {
+        fitsContext = value
+        defaults.set(value, forKey: Key.fitsContext)
     }
 
     public func setLeavesOutFillers(_ value: Bool) {
