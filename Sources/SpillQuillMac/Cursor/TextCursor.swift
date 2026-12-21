@@ -1,10 +1,13 @@
 #if FullEdition
 import ApplicationServices
+import Foundation
+import OSLog
 import Synchronization
 
 /// Finds where typed text would appear, in whichever app is in front.
 ///
-/// This uses the Accessibility permission. It only asks for positions, never for the text itself.
+/// This uses the Accessibility permission. It asks for positions, and for the few characters just before the cursor,
+/// never for the rest of the text.
 enum TextCursor {
     /// Per question, so that an app that does not respond cannot hold things up for long.
     private static let timeout: Float = 0.1
@@ -19,6 +22,57 @@ enum TextCursor {
             ?? frontApp.flatMap { focusedElement(of: AXUIElementCreateApplication($0)) }
         if field == nil, let frontApp { askToDescribe(frontApp) }
         return field.flatMap { locate(in: $0) }
+    }
+
+    /// Up to `count` characters just before the cursor, or before the selection. Empty at the start of the field,
+    /// nil if the app does not say. They stay on this Mac.
+    static func textBefore(frontApp: pid_t?, count: Int) -> String? {
+        guard let field = focusedElement(of: AXUIElementCreateSystemWide())
+            ?? frontApp.flatMap({ focusedElement(of: AXUIElementCreateApplication($0)) }) else {
+            log.debug("Context: no focused field")
+            return nil
+        }
+        AXUIElementSetMessagingTimeout(field, timeout)
+        let role = attribute(kAXRoleAttribute, of: field) as? String ?? "?"
+        guard let value = attribute(kAXSelectedTextRangeAttribute, of: field),
+              CFGetTypeID(value) == AXValueGetTypeID() else {
+            log.debug("Context: no selection in \(role, privacy: .public)")
+            return nil
+        }
+        var selection = CFRange()
+        guard AXValueGetValue(value as! AXValue, .cfRange, &selection), selection.location >= 0 else { return nil }
+        guard selection.location > 0 else {
+            log.debug("Context: cursor at start of \(role, privacy: .public)")
+            return ""
+        }
+        let start = max(0, selection.location - count)
+        var range = CFRange(location: start, length: selection.location - start)
+        if let text = string(in: range, of: field) {
+            log.debug("Context: read \(text.utf16.count) characters from \(role, privacy: .public)")
+            return text
+        }
+        // Some apps, many built on web technology, only give the whole text. Only the end before the cursor is kept.
+        guard let whole = attribute(kAXValueAttribute, of: field) as? String,
+              range.location + range.length <= (whole as NSString).length else {
+            log.debug("Context: no text from \(role, privacy: .public)")
+            return nil
+        }
+        log.debug("Context: read the value of \(role, privacy: .public)")
+        return (whole as NSString).substring(with: NSRange(location: range.location, length: range.length))
+    }
+
+    private static let log = Logger(subsystem: "com.joanfabregat.spillquill", category: "TextCursor")
+
+    private static func string(in range: CFRange, of field: AXUIElement) -> String? {
+        var range = range
+        guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
+        var text: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(
+            field, kAXStringForRangeParameterizedAttribute as CFString, parameter, &text
+        ) == .success else { return nil }
+        // An answer of another length means the app counts differently, so it cannot be trusted.
+        guard let string = text as? String, (string as NSString).length == range.length else { return nil }
+        return string
     }
 
     private static let asked = Mutex<Set<pid_t>>([])

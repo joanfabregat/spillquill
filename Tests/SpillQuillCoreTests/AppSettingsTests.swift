@@ -29,6 +29,12 @@ struct AppSettingsTests {
         #expect(emptied.replacements.isEmpty)
     }
 
+    @Test func fitsContextUntilTurnedOff() {
+        #expect(AppSettings(defaults: storage.defaults).fitsContext)
+        AppSettings(defaults: storage.defaults).setFitsContext(false)
+        #expect(!AppSettings(defaults: storage.defaults).fitsContext)
+    }
+
     @Test func toleratesDamagedData() throws {
         storage.defaults.set(["en", 4, "nonsense", "en"], forKey: "transcriptionLanguages")
         storage.defaults.set(["Good", "<bad>", Date()], forKey: "vocabulary")

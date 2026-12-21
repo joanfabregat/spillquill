@@ -47,7 +47,8 @@ Open SpillQuill. It helps you set up a service, allow and choose the microphone,
 - The latest transcripts are kept on your Mac: 5, unless you choose more under **Privacy**, where you can also delete them.
 - **Statistics** are kept on your Mac too. They are only numbers: words and time for each day and service.
 - API keys are kept in your Mac's Keychain.
-- You can sync your personal dictionary, replacements and languages between your Macs with iCloud, under **General**. It is off until you turn it on. API keys are never synced.
+- With **Context awareness**, under **Dictation**, the copy from GitHub reads the last few characters before your cursor, to add a space or a capital letter where needed. They stay on your Mac. You can turn it off.
+- You can sync your personal dictionary, replacements and languages between your Macs with iCloud, under **General**. It is on unless you turn it off. API keys are never synced.
 
 The full text is in the [privacy policy](https://spillquill.joanfabregat.com/privacy).
 

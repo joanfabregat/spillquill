@@ -7,6 +7,7 @@ struct DictationSettings: View {
     let recorder: ShortcutRecorder
     let shortcut: GlobalShortcut
     let microphone: MicrophoneChoice
+    let settings: AppSettings
     let fix: @MainActor (Problem.Remedy) -> Void
 
     var body: some View {
@@ -29,6 +30,17 @@ struct DictationSettings: View {
                     IconLabel("Microphone", symbol: "mic.fill", color: .red, note: microphone.note)
                 }
                 BluetoothWarningText(microphone: microphone)
+            }
+            if Edition.usesAccessibility {
+                Section {
+                    Toggle(isOn: Binding(get: { settings.fitsContext }, set: { settings.setFitsContext($0) })) {
+                        IconLabel(
+                            "Context awareness", symbol: "text.cursor", color: .teal,
+                            note: "Adds a space or a capital letter to fit the text before the cursor. SpillQuill "
+                                + "reads only the last few characters there, on this Mac."
+                        )
+                    }
+                }
             }
             Section {
                 LabeledContent {

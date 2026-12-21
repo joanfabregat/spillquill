@@ -1,5 +1,6 @@
 #if FullEdition
 import AppKit
+import SpillQuillCore
 
 /// Puts text at the cursor. It types the text, which leaves the clipboard alone. Text with line breaks is pasted
 /// instead, and so is all text in Safari. The old clipboard contents are put back afterwards.
@@ -13,6 +14,8 @@ final class Paster: TextOutput {
     private let keyboard: any PasteKeyboard
     private let restoreDelay: Duration
     private let losesTypedText: @MainActor () -> Bool
+    /// The characters before the cursor, nil if unknown or not wanted.
+    private let textBefore: @MainActor () async -> String?
     private var pendingRestore: (snapshot: PasteboardSnapshot, changeCount: Int, task: Task<Void, Never>)?
 
     /// Apps read the clipboard some time after Command-V arrives, and nothing tells us when. Most need a few
@@ -20,12 +23,20 @@ final class Paster: TextOutput {
     /// the old contents. One second leaves a margin and is still shorter than any following dictation.
     init(
         pasteboard: NSPasteboard, keyboard: any PasteKeyboard, restoreDelay: Duration = .seconds(1),
-        losesTypedText: @escaping @MainActor () -> Bool = Paster.isSafariInFront
+        losesTypedText: @escaping @MainActor () -> Bool = Paster.isSafariInFront,
+        textBefore: @escaping @MainActor () async -> String? = { nil }
     ) {
         self.pasteboard = pasteboard
         self.keyboard = keyboard
         self.restoreDelay = restoreDelay
         self.losesTypedText = losesTypedText
+        self.textBefore = textBefore
+    }
+
+    /// Reads the app in front away from the main thread, as an app that does not answer can take a moment.
+    static func textBeforeCursor() async -> String? {
+        let app = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        return await Task.detached { TextCursor.textBefore(frontApp: app, count: ContextFit.window) }.value
     }
 
     /// Google Docs in Safari keeps only the first two characters of typed text. Other pages in Safari don't need
@@ -48,6 +59,7 @@ final class Paster: TextOutput {
             return .needsAccessibility
         }
         await keyboard.waitForModifierRelease()
+        let text = ContextFit.fit(text, after: await textBefore())
 
         if !losesTypedText(), let typeable = TypeableText(text) {
             if await keyboard.type(typeable) { return .pasted }
