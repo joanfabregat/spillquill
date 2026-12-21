@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 import SpillQuillCore
 
-/// What the Dictation Engine page shows.
+/// What the Speech to Text page shows.
 @MainActor
 @Observable
 final class VendorSetup {

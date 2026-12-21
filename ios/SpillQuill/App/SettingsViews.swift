@@ -19,7 +19,7 @@ struct SettingsView: View {
                 row(.keyboard, "Keyboard", Tile(symbol: "keyboard", color: Ink.honey, foreground: Ink.background))
             }
             Section {
-                row(.service, "Dictation Engine", Tile(symbol: "waveform", color: Color(hex: 0x2F74E0)),
+                row(.service, "Speech to Text", Tile(symbol: "waveform", color: Color(hex: 0x2F74E0)),
                     value: engineSummary)
                 row(.languages, "Languages", Tile(symbol: "globe", color: Color(hex: 0x1D8A7A)),
                     value: settings.languages.isEmpty ? "Any"
@@ -195,7 +195,7 @@ struct ServiceView: View {
             }
         }
         .inkList()
-        .navigationTitle("Dictation Engine")
+        .navigationTitle("Speech to Text")
     }
 
     private func isReady(_ vendor: Vendor) -> Bool {

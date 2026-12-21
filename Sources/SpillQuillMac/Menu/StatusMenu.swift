@@ -183,8 +183,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private func addVendors() {
         guard !vendors.ready.isEmpty else { return }
         menu.addItem(.separator())
-        menu.addItem(MenuPanels.section("Dictation Engine", symbol: "waveform", color: .purple))
-        // In the same order as on the Dictation Engine page.
+        menu.addItem(MenuPanels.section("Speech to Text", symbol: "waveform", color: .purple))
+        // In the same order as on the Speech to Text page.
         for vendor in Vendor.byAccuracy(vendors.inOrder) {
             // A recording that was already sent cannot change vendors.
             let item = add(vendor.name, isEnabled: controller.state != .transcribing) { [actions] in

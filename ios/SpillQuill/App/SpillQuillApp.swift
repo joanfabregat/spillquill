@@ -108,7 +108,7 @@ final class AppModel {
     /// Asks the iPad's window to open Settings at these pages.
     var settingsRequest: [Route]?
 
-    /// Leaves the recording screen for the Dictation Engine settings, where the key is pasted.
+    /// Leaves the recording screen for the Speech to Text settings, where the key is pasted.
     func openEngineSettings() {
         dictation.dismissProblem()
         isRecording = false

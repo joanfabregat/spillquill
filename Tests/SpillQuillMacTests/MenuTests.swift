@@ -45,7 +45,7 @@ struct MenuTests {
 
     @Test func listsTheEnginesThatAreReady() throws {
         let (menu, _) = makeMenu()
-        #expect(menu.menu.items.contains { $0.title == "Dictation Engine" })
+        #expect(menu.menu.items.contains { $0.title == "Speech to Text" })
         #expect(!menu.menu.items.contains { $0.title.hasPrefix("Parakeet") })
         vendors.add(.parakeet)
         menu.rebuild()

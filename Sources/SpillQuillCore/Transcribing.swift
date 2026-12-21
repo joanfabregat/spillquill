@@ -63,7 +63,7 @@ extension TranscriptionError: LocalizedError {
                 + "Wait a minute, then try again."
         case .noNetwork:
             "\(vendor) could not be reached. Check your internet connection, then try again. Parakeet, which you can "
-                + "download under Dictation Engine in Settings, also works offline."
+                + "download under Speech to Text in Settings, also works offline."
         case .timedOut: "\(vendor) took too long to answer. Try again in a moment."
         case .recordingTooLarge: "The recording is too long for \(vendor). Make shorter recordings."
         case .noSpeech: "No speech was heard. Check your microphone, then try again."
