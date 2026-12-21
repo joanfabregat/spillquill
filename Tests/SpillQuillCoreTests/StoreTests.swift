@@ -32,6 +32,25 @@ struct HistoryStoreTests {
         #expect(history.transcripts.count == 6)
     }
 
+    @Test func replacesInPlaceAndRemovesAcrossRestarts() throws {
+        let history = HistoryStore(directory: directory)
+        let first = Transcript(text: "one")
+        try history.add(first)
+        try history.add(Transcript(text: "two"))
+        try history.replace(Transcript(id: first.id, parts: ["one", " more "], createdAt: first.createdAt))
+        #expect(history.transcripts.map(\.text) == ["two", "one more"])
+        #expect(history.transcripts[1].pieces == ["one", "more"])
+        try history.remove(history.transcripts[0].id)
+        #expect(HistoryStore(directory: directory).transcripts == history.transcripts)
+        #expect(history.transcripts.map(\.text) == ["one more"])
+    }
+
+    @Test func readsTranscriptsSavedWithoutParts() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(#"[{"id":"7B1C3E1A-0C55-4C5B-9D8A-2B0C6F0E9A11","text":"old","createdAt":0}]"#.utf8).write(to: file)
+        #expect(HistoryStore(directory: directory).transcripts.first?.pieces == ["old"])
+    }
+
     @Test func addsMoreToAnEarlierTranscript() throws {
         let history = HistoryStore(directory: directory)
         let first = Transcript(text: "Buy milk.", createdAt: Date(timeIntervalSince1970: 100))
@@ -43,6 +62,7 @@ struct HistoryStoreTests {
         #expect(history.transcripts.map(\.text) == ["Call Sam.", "Buy milk. And bread."])
         #expect(history.transcripts[1].id == first.id)
         #expect(history.transcripts[1].createdAt == first.createdAt)
+        #expect(history.transcripts[1].pieces == ["Buy milk.", "And bread."])
         #expect(HistoryStore(directory: directory).transcripts == history.transcripts)
         // Gone in the meantime: nothing changes.
         try history.append(UUID(), to: first.id)

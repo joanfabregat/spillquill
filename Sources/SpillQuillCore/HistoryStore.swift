@@ -41,8 +41,7 @@ public final class HistoryStore {
               let targetIndex = transcripts.firstIndex(where: { $0.id == target }) else { return }
         let old = transcripts[targetIndex]
         transcripts[targetIndex] = Transcript(
-            id: old.id, text: old.text + " " + transcripts[addedIndex].text, createdAt: old.createdAt,
-            vendor: old.vendor
+            id: old.id, parts: old.pieces + transcripts[addedIndex].pieces, createdAt: old.createdAt, vendor: old.vendor
         )
         transcripts.remove(at: addedIndex)
         try PrivateFiles.createDirectory(directory)
@@ -54,6 +53,27 @@ public final class HistoryStore {
         self.limit = max(1, limit)
         guard transcripts.count > self.limit else { return }
         transcripts = Array(transcripts.prefix(self.limit))
+        try PrivateFiles.createDirectory(directory)
+        try PrivateFiles.replace(file, with: JSONEncoder().encode(transcripts))
+    }
+
+    /// Puts the transcript in place of the one with its id, or first if that one is gone.
+    public func replace(_ transcript: Transcript) throws {
+        if let index = transcripts.firstIndex(where: { $0.id == transcript.id }) {
+            transcripts[index] = transcript
+        } else {
+            transcripts = Array(([transcript] + transcripts).prefix(limit))
+        }
+        try save()
+    }
+
+    public func remove(_ id: Transcript.ID) throws {
+        guard transcripts.contains(where: { $0.id == id }) else { return }
+        transcripts.removeAll { $0.id == id }
+        try save()
+    }
+
+    private func save() throws {
         try PrivateFiles.createDirectory(directory)
         try PrivateFiles.replace(file, with: JSONEncoder().encode(transcripts))
     }

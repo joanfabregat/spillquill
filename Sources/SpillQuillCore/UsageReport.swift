@@ -1,12 +1,11 @@
 import Foundation
-import SpillQuillCore
 
-enum UsagePeriod: CaseIterable, Identifiable {
+public enum UsagePeriod: CaseIterable, Identifiable {
     case today, week, month, allTime
 
-    var id: Self { self }
+    public var id: Self { self }
 
-    var title: String {
+    public var title: String {
         switch self {
         case .today: "Today"
         case .week: "Week"
@@ -17,40 +16,40 @@ enum UsagePeriod: CaseIterable, Identifiable {
 }
 
 /// Everything the statistics show for one period.
-struct UsageReport {
-    struct Bar: Identifiable, Equatable {
-        let id: Int
+public struct UsageReport {
+    public struct Bar: Identifiable, Equatable {
+        public let id: Int
         /// Below the bar. Empty where there is no room.
-        let label: String
-        let name: String
-        let words: Int
+        public let label: String
+        public let name: String
+        public let words: Int
     }
 
-    struct Service: Identifiable, Equatable {
-        let vendor: Vendor
-        let seconds: Double
-        var cost: Double { seconds / 60 * vendor.dollarsPerMinute }
-        var id: Vendor { vendor }
+    public struct Service: Identifiable, Equatable {
+        public let vendor: Vendor
+        public let seconds: Double
+        public var cost: Double { seconds / 60 * vendor.dollarsPerMinute }
+        public var id: Vendor { vendor }
     }
 
-    static let typedWordsPerMinute = 40.0
+    public static let typedWordsPerMinute = 40.0
     private static let wordsPerPage = 270.0
     private static let pagesPerBook = 300.0
 
-    let chartTitle: String
-    let bars: [Bar]
-    let words: Int
-    let seconds: Double
+    public let chartTitle: String
+    public let bars: [Bar]
+    public let words: Int
+    public let seconds: Double
     /// The most used one first.
-    let services: [Service]
+    public let services: [Service]
 
-    var cost: Double { services.reduce(0) { $0 + $1.cost } }
-    var wordsPerMinute: Int? { seconds < 1 ? nil : Int((Double(words) / seconds * 60).rounded()) }
-    var secondsSaved: Double { max(0, Double(words) / Self.typedWordsPerMinute * 60 - seconds) }
+    public var cost: Double { services.reduce(0) { $0 + $1.cost } }
+    public var wordsPerMinute: Int? { seconds < 1 ? nil : Int((Double(words) / seconds * 60).rounded()) }
+    public var secondsSaved: Double { max(0, Double(words) / Self.typedWordsPerMinute * 60 - seconds) }
     /// Nil when nothing was dictated.
-    var best: Bar? { bars.max { $0.words < $1.words }.flatMap { $0.words > 0 ? $0 : nil } }
+    public var best: Bar? { bars.max { $0.words < $1.words }.flatMap { $0.words > 0 ? $0 : nil } }
 
-    init(
+    public init(
         _ entries: [Usage], period: UsagePeriod, now: Date = Date(), timeZone: TimeZone = .current,
         locale: Locale = .current
     ) {
@@ -125,7 +124,7 @@ struct UsageReport {
     }
 
     /// Something to picture the number of words by.
-    var comparison: String {
+    public var comparison: String {
         let pages = Double(words) / Self.wordsPerPage
         if words == 0 { return "nothing yet" }
         if pages < 1.5 { return pages < 0.75 ? "less than a book page" : "about a book page" }
@@ -133,13 +132,13 @@ struct UsageReport {
         return "about \((pages / Self.pagesPerBook).formatted(.number.precision(.fractionLength(1)))) books of 300 pages"
     }
 
-    static func duration(_ seconds: Double) -> String {
+    public static func duration(_ seconds: Double) -> String {
         if seconds > 0, seconds < 59.5 { return "\(max(1, Int(seconds.rounded()))) sec" }
         let minutes = Int((seconds / 60).rounded())
         return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(String(format: "%02d", minutes % 60))"
     }
 
-    static func price(_ dollars: Double) -> String {
+    public static func price(_ dollars: Double) -> String {
         if dollars == 0 { return "Free" }
         return dollars < 0.01 ? "< $0.01" : String(format: "$%.2f", dollars)
     }

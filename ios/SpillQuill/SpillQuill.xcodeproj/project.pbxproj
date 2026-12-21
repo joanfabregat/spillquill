@@ -1,0 +1,170 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+		A10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2700; };
+			buildConfigurationList = A10000000000000000000010;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = A10000000000000000000002;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A10000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A10000000000000000000020, A10000000000000000000030);
+			packageReferences = (A10000000000000000000050);
+		};
+		A10000000000000000000002 = {
+			isa = PBXGroup;
+			children = (A10000000000000000000004, A10000000000000000000005, A10000000000000000000006, A10000000000000000000007, A10000000000000000000008, A10000000000000000000003);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (A10000000000000000000021, A10000000000000000000031);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000004 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		A10000000000000000000005 /* Keyboard */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Keyboard; sourceTree = "<group>"; };
+		A10000000000000000000006 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
+		A10000000000000000000007 /* SpillQuillCore */ = {isa = PBXFileSystemSynchronizedRootGroup; name = SpillQuillCore; path = ../../Sources/SpillQuillCore; sourceTree = "<group>"; };
+		A10000000000000000000008 /* Config */ = {
+			isa = PBXGroup;
+			children = (A10000000000000000000009);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000009 /* SpillQuill.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = SpillQuill.xcconfig; sourceTree = "<group>"; };
+
+		A10000000000000000000020 /* SpillQuill */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000022;
+			buildPhases = (A10000000000000000000023, A10000000000000000000024, A10000000000000000000025, A10000000000000000000026);
+			buildRules = ();
+			dependencies = (A10000000000000000000040);
+			fileSystemSynchronizedGroups = (A10000000000000000000004, A10000000000000000000006, A10000000000000000000007);
+			name = SpillQuill;
+			productName = SpillQuill;
+			packageProductDependencies = (A10000000000000000000051);
+			productReference = A10000000000000000000021;
+			productType = "com.apple.product-type.application";
+		};
+		A10000000000000000000021 /* SpillQuill.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpillQuill.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000023 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000024 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000052); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000025 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000026 /* Embed keyboard */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (A10000000000000000000027);
+			name = "Embed keyboard";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000027 = {isa = PBXBuildFile; fileRef = A10000000000000000000031; settings = {ATTRIBUTES = (RemoveHeadersOnCopy); }; };
+
+		A10000000000000000000030 /* Keyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000032;
+			buildPhases = (A10000000000000000000033, A10000000000000000000034, A10000000000000000000035);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (A10000000000000000000005, A10000000000000000000006, A10000000000000000000007);
+			name = Keyboard;
+			productName = Keyboard;
+			productReference = A10000000000000000000031;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A10000000000000000000031 /* Keyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Keyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000033 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000034 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000035 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000040 = {isa = PBXTargetDependency; target = A10000000000000000000030; targetProxy = A10000000000000000000041; };
+		A10000000000000000000041 = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001; proxyType = 1; remoteGlobalIDString = A10000000000000000000030; remoteInfo = Keyboard; };
+
+		/* Parakeet, for the app only. The keyboard never links it. */
+		A10000000000000000000050 /* XCLocalSwiftPackageReference "../ParakeetKit" */ = {isa = XCLocalSwiftPackageReference; relativePath = ../ParakeetKit; };
+		A10000000000000000000051 /* ParakeetKit */ = {isa = XCSwiftPackageProductDependency; productName = ParakeetKit; };
+		A10000000000000000000052 /* ParakeetKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000051; };
+
+		A10000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000011, A10000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000009;
+			buildSettings = { ONLY_ACTIVE_ARCH = YES; ENABLE_TESTABILITY = YES; DEBUG_INFORMATION_FORMAT = dwarf; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; };
+			name = Debug;
+		};
+		A10000000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000009;
+			buildSettings = { SWIFT_COMPILATION_MODE = wholemodule; };
+			name = Release;
+		};
+		A10000000000000000000022 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000028, A10000000000000000000029); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000028 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/App.entitlements;
+				INFOPLIST_FILE = "Config/App-Info.plist";
+				
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		A10000000000000000000029 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/App.entitlements;
+				INFOPLIST_FILE = "Config/App-Info.plist";
+				
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		A10000000000000000000032 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000038, A10000000000000000000039); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000038 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Keyboard.entitlements;
+				INFOPLIST_FILE = "Config/Keyboard-Info.plist";
+				
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_ID).keyboard";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		A10000000000000000000039 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Keyboard.entitlements;
+				INFOPLIST_FILE = "Config/Keyboard-Info.plist";
+				
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_ID).keyboard";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+	};
+	rootObject = A10000000000000000000001 /* Project object */;
+}
