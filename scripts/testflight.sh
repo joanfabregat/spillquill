@@ -5,6 +5,7 @@
 #   VERSION=0.1.0 BUILD=97 scripts/testflight.sh
 # Environment:
 #   ASC_KEY, ASC_KEY_ID, ASC_ISSUER_ID   App Store Connect API key (a file path and two IDs).
+#   PLATFORM                              MAC_OS by default, or IOS for the iPhone, iPad and Watch app.
 #   WHAT_TO_TEST                          The note's file, macos/WhatToTest.txt by default.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,6 +13,7 @@ cd "$(dirname "$0")/.."
 : "${VERSION:?}" "${BUILD:?}" "${ASC_KEY:?}" "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}"
 BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw macos/Info.plist)"
 API=https://api.appstoreconnect.apple.com/v1
+PLATFORM="${PLATFORM:-MAC_OS}"
 WHAT_TO_TEST="${WHAT_TO_TEST:-macos/WhatToTest.txt}"
 
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
@@ -44,9 +46,9 @@ APP_ID="$(api GET "/apps?filter%5BbundleId%5D=$BUNDLE_ID&fields%5Bapps%5D=name" 
 # Apple processes an upload for a few minutes before it can be tested.
 build=""
 for _ in $(seq 120); do
-    found="$(api GET "/builds?filter%5Bapp%5D=$APP_ID&filter%5Bversion%5D=$BUILD&filter%5BpreReleaseVersion.version%5D=$VERSION&fields%5Bbuilds%5D=processingState")"
+    found="$(api GET "/builds?filter%5Bapp%5D=$APP_ID&filter%5Bversion%5D=$BUILD&filter%5BpreReleaseVersion.version%5D=$VERSION&filter%5BpreReleaseVersion.platform%5D=$PLATFORM&fields%5Bbuilds%5D=processingState")"
     state="$(jq -r '.data[0].attributes.processingState // "MISSING"' <<<"$found")"
-    echo "Build $VERSION ($BUILD): $state"
+    echo "Build $VERSION ($BUILD) for $PLATFORM: $state"
     case "$state" in
         VALID) build="$(jq -r '.data[0].id' <<<"$found")"; break ;;
         FAILED | INVALID) echo "Apple could not process the build" >&2; exit 1 ;;

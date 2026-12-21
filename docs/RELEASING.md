@@ -1,11 +1,12 @@
+| `IOS_APP_PROFILE`, `IOS_KEYBOARD_PROFILE`, `IOS_WATCH_PROFILE` | TestFlight | The three iOS App Store profiles described below, in Base64 |
 # Releasing
 
-SpillQuill ships in two editions, and one tag releases both.
+SpillQuill ships in two editions for the Mac, and as an app for iPhone and iPad with a keyboard and an Apple Watch app. One tag releases all of them.
 
 Push a signed version tag, such as `v0.1.0-beta.2` or `v0.1.0`. Two workflows start:
 
 - The [Release workflow](../.github/workflows/release.yml) builds the full edition, signs it with Developer ID, has Apple notarize it and publishes a GitHub release with the disk image. Then it publishes the list of versions in which installed copies look for updates, at <https://joanfabregat.github.io/spillquill/appcast.xml>.
-- The [TestFlight workflow](../.github/workflows/testflight.yml) builds the [store edition](APP_STORE.md), signs it and sends it to App Store Connect, where it becomes a TestFlight build. It appears there as the plain version, such as 0.1.0, with the number of commits as its build: a tag such as `v0.1.0-beta.2` is a TestFlight build of 0.1.0 too.
+- The [TestFlight workflow](../.github/workflows/testflight.yml) builds the [store edition](APP_STORE.md), signs it and sends it to App Store Connect, where it becomes a TestFlight build. It appears there as the plain version, such as 0.1.0, with the number of commits as its build: a tag such as `v0.1.0-beta.2` is a TestFlight build of 0.1.0 too. Its second job does the same for the iPhone and iPad app, which carries the keyboard and the Apple Watch app inside it. Both are the same app in App Store Connect, one build per platform.
 
 Both use the number of commits as the build number.
 
@@ -31,7 +32,7 @@ To withdraw a version, release a newer one. Deleting the release only breaks the
 
 ## The TestFlight build
 
-Once Apple has processed it, `scripts/testflight.sh` sets the note that testers see, from `macos/WhatToTest.txt`, adds the build to every external TestFlight group, and sends it to Beta App Review. The internal group gets each build by itself.
+Once Apple has processed it, `scripts/testflight.sh` sets the note that testers see, from `macos/WhatToTest.txt`, or `ios/WhatToTest.txt` for the iPhone build, adds the build to every external TestFlight group, and sends it to Beta App Review. The internal group gets each build by itself.
 
 Nothing is submitted for App Store review automatically: that is done by hand in App Store Connect.
 
@@ -117,6 +118,33 @@ gh secret set APPLE_API_ISSUER_ID --env release --body <issuer ID>
 
 Apple lets you download the key only once. Delete the download afterwards.
 
+### The iPhone, iPad and Apple Watch app
+
+The iPhone app uses the Mac app's bundle ID, so that both are one app on the App Store. Its keyboard and its Watch app have IDs of their own. The `ios` job is skipped, with a warning, until its three profiles are set.
+
+At <https://developer.apple.com/account/resources>:
+
+1. Under "Identifiers", choose "App Groups" in the menu on the right and register `group.com.joanfabregat.spillquill`. The app and the keyboard share the settings and the key through it.
+2. Open `com.joanfabregat.spillquill`, turn on "App Groups", choose that group, and save. Apple then marks the two Mac profiles as invalid: make them again, as described above, and update `PROVISIONING_PROFILE` and `STORE_PROVISIONING_PROFILE`.
+3. Register two App IDs: `com.joanfabregat.spillquill.keyboard` with "App Groups" and the same group, and `com.joanfabregat.spillquill.watchkitapp` with nothing turned on.
+4. Under "Profiles", create three of the type "App Store Connect" for iOS, one for each of these IDs, with the "Apple Distribution" certificate, and download them. Then:
+
+   ```bash
+   base64 -i ~/Downloads/<app profile>.mobileprovision | gh secret set IOS_APP_PROFILE --env release
+   base64 -i ~/Downloads/<keyboard profile>.mobileprovision | gh secret set IOS_KEYBOARD_PROFILE --env release
+   base64 -i ~/Downloads/<watch profile>.mobileprovision | gh secret set IOS_WATCH_PROFILE --env release
+   ```
+
+At <https://appstoreconnect.apple.com>, open SpillQuill and add the iOS platform next to macOS. The TestFlight groups are shared: their testers get the iPhone build too. To install it, open TestFlight on the iPhone. The Watch app comes with it; if the Watch does not install it by itself, open TestFlight on the Watch.
+
+To try the build on your own Mac without these profiles:
+
+```bash
+scripts/package-ios.sh 0.1.0-beta.2
+```
+
+It only checks that the app builds.
+
 ### The key for updates
 
 Updates are signed with a key of their own, apart from Apple's. Installed copies use it to check that an update comes from you. Create it once, in Terminal, in this folder:
@@ -137,11 +165,11 @@ A backup is optional. If the key is lost, make a new one with the same script: i
 ## Each release
 
 1. Check that the tests pass on `main`.
-2. Update `macos/WhatToTest.txt` if testers should try something new.
+2. Update `macos/WhatToTest.txt` and `ios/WhatToTest.txt` if testers should try something new.
 3. Create and push a signed tag, such as `v0.1.0-beta.2`. Its message is the list of changes.
 4. Wait for both workflows.
 5. Download `SpillQuill.dmg` from the link above, install it on a Mac and dictate once. Open the previous version on another Mac, choose "Check for Updates" under General, and install the update.
-6. Install the TestFlight build and dictate once.
+6. Install the TestFlight builds and dictate once on the Mac, the iPhone, in the keyboard, and on the Apple Watch.
 
 ## Try the packaging locally
 
