@@ -13,6 +13,8 @@ final class Dictation {
         let isOffline: Bool
         /// The recording is kept, so the same audio can be sent again.
         let canRetry: Bool
+        /// No dictation engine is set up yet, so the app offers to open its settings.
+        var needsEngine = false
     }
 
     private(set) var phase = Phase.idle
@@ -38,10 +40,12 @@ final class Dictation {
     func start() {
         guard phase == .idle else { return }
         dismissProblem()
-        guard let vendor = services.vendors.current else {
-            problem = Problem(
-                message: "Choose a service and add your key in the SpillQuill app.", isOffline: false, canRetry: false
-            )
+        guard let vendor = services.engine else {
+            // Parakeet may be on in the app, which the keyboard cannot use.
+            let message = services.defaults.bool(forKey: "parakeetInApp")
+                ? "The keyboard needs an online dictation engine. Parakeet works only inside the SpillQuill app."
+                : "Choose a dictation engine and add your key in the SpillQuill app."
+            problem = Problem(message: message, isOffline: false, canRetry: false, needsEngine: true)
             return
         }
         if AVAudioApplication.shared.recordPermission == .denied {

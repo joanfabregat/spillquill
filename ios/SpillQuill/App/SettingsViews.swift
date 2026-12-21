@@ -3,6 +3,14 @@ import SwiftUI
 struct SettingsView: View {
     let model: AppModel
 
+    /// One name when the app and the keyboard use the same engine, both otherwise.
+    private var engineSummary: String {
+        let app = model.services.engine
+        let keyboard = model.services.vendors.current
+        if app == keyboard { return app?.name ?? "Not set up" }
+        return "App: \(app?.name ?? "none"), Keyboard: \(keyboard?.name ?? "none")"
+    }
+
     var body: some View {
         let services = model.services
         let settings = services.settings
@@ -12,7 +20,7 @@ struct SettingsView: View {
             }
             Section {
                 row(.service, "Dictation Engine", Tile(symbol: "waveform", color: Color(hex: 0x2F74E0)),
-                    value: services.vendors.current?.name ?? "Not set up")
+                    value: engineSummary)
                 row(.languages, "Languages", Tile(symbol: "globe", color: Color(hex: 0x1D8A7A)),
                     value: settings.languages.isEmpty ? "Any"
                         : settings.languages.map { TranscriptionLanguage.name(of: $0) }.formatted(.list(type: .and)))
@@ -68,7 +76,7 @@ struct PrivacyView: View {
                         + "to sync them. You can turn that off under iCloud sync.")
                 }
                 Text("The keyboard never sends or stores what you type.")
-            } header: { header("What leaves your iPhone") }
+            } header: { header("What leaves your \(Ink.device)") }
             .foregroundStyle(Ink.text).inkRow()
             Section {
                 Link(destination: URL(string: "https://spillquill.joanfabregat.com/privacy")!) {
@@ -104,9 +112,9 @@ struct PrivacyView: View {
                 header("History")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("They are kept on this iPhone only, for the app and the keyboard. Audio is deleted once it is "
+                    Text("They are kept on this \(Ink.device) only, for the app and the keyboard. Audio is deleted once it is "
                         + "transcribed. If that fails, it is kept for an hour so that you can retry.")
-                    Text("Statistics are kept on this iPhone too. They are only numbers: words and time for each day and service.")
+                    Text("Statistics are kept on this \(Ink.device) too. They are only numbers: words and time for each day and service.")
                     if let errorMessage { Text(errorMessage).foregroundStyle(Ink.stop) }
                 }
                 .foregroundStyle(Ink.secondary)
@@ -146,101 +154,225 @@ struct PrivacyView: View {
 
 // MARK: - Service
 
+/// Which engine the app and the keyboard use, then each engine's setup, unfolding as on the Mac. The keyboard can
+/// only use an online engine: iOS gives keyboards too little memory for Parakeet.
 struct ServiceView: View {
     let model: AppModel
-    @State private var editing: Vendor?
+    @State private var open: Vendor?
 
     var body: some View {
-        let services = model.services
         List {
             Section {
-                ForEach(Vendor.byAccuracy(Vendor.online)) { vendor in
-                    let hasKey = services.vendors.ready.contains(vendor)
-                    Button {
-                        if hasKey { services.vendors.select(vendor) } else { editing = vendor }
-                    } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: services.vendors.current == vendor ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 24))
-                                .foregroundStyle(services.vendors.current == vendor ? Ink.honey : Ink.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(vendor.name).font(.headline).foregroundStyle(Ink.text)
-                                Text(vendor.accuracyText).font(.footnote).foregroundStyle(Ink.secondary)
-                                Text("About \((vendor.dollarsPerMinute * 60).formatted(.currency(code: "USD").precision(.fractionLength(2)))) an hour")
-                                    .font(.footnote).foregroundStyle(Ink.secondary)
-                            }
-                            Spacer()
-                            Button { editing = vendor } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: hasKey ? "key" : "plus")
-                                    Text(hasKey ? "Key saved" : "Add key")
-                                }
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(hasKey ? Ink.good : Ink.text)
-                                .padding(.horizontal, 12).frame(minHeight: 34)
-                                .background(hasKey ? Color.clear : Ink.line, in: .capsule)
-                                .fixedSize()
-                            }
-                            .buttonStyle(.plain)
+                useRow(
+                    title: "In the app", detail: "When you tap the microphone here",
+                    tile: Tile(symbol: "mic.fill", color: Ink.honey, foreground: Ink.background),
+                    menu: appMenu, current: model.services.engine
+                )
+                useRow(
+                    title: "In the keyboard", detail: "In any other app",
+                    tile: Tile(symbol: "keyboard", color: .blue),
+                    menu: keyboardMenu, current: model.services.vendors.current
+                )
+            } header: {
+                Text("Use")
+            }
+            Section {
+                ForEach(Vendor.byAccuracy(Vendor.allCases)) { vendor in
+                    row(vendor)
+                    if open == vendor {
+                        if vendor == .parakeet {
+                            ParakeetPanel(parakeet: model.parakeet, settings: model.services.settings, online: model.services.appOnline.current)
+                        } else {
+                            KeyPanel(services: model.services, vendor: vendor) { _ in withAnimation { open = nil } }
                         }
-                        .padding(.vertical, 4)
                     }
-                    .buttonStyle(.plain)
-                    .inkRow()
                 }
+            } header: {
+                Text("Engines")
             } footer: {
-                Explanation(symbol: "lock", text: "Keys stay in your Keychain. Recordings go only to the service you choose.")
+                Explanation(symbol: "lock", text: "Keys stay in your Keychain. Recordings go only to the engine you choose.")
                     .padding(.top, 8)
             }
         }
         .inkList()
         .navigationTitle("Dictation Engine")
-        .sheet(item: $editing) { KeySheet(services: services, vendor: $0) }
+    }
+
+    private func isReady(_ vendor: Vendor) -> Bool {
+        vendor == .parakeet ? model.parakeet.status == .ready : model.services.vendors.ready.contains(vendor)
+    }
+
+    // MARK: Use
+
+    private func useRow(title: String, detail: String, tile: Tile, menu: some View, current: Vendor?) -> some View {
+        HStack(spacing: 12) {
+            tile
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(Ink.text)
+                Text(detail).font(.footnote).foregroundStyle(Ink.secondary)
+            }
+            Spacer()
+            Menu {
+                menu
+            } label: {
+                HStack(spacing: 4) {
+                    Text(current?.name ?? "Choose")
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote)
+                }
+                .foregroundStyle(current == nil ? Ink.secondary : Ink.honey)
+                .fontWeight(.semibold)
+            }
+        }
+        .padding(.vertical, 2)
+        .inkRow()
+    }
+
+    @ViewBuilder private var appMenu: some View {
+        let chosen = model.services.engine
+        ForEach(Vendor.byAccuracy(Vendor.allCases)) { vendor in
+            Button {
+                if vendor == .parakeet {
+                    model.parakeet.isUsed = true
+                } else {
+                    model.parakeet.isUsed = false
+                    model.services.appOnline.select(vendor)
+                }
+            } label: {
+                if vendor == chosen { Label(vendor.name, systemImage: "checkmark") } else { Text(vendor.name) }
+                if !isReady(vendor) { Text(vendor == .parakeet ? "Download it first" : "Add a key first") }
+            }
+            .disabled(!isReady(vendor))
+        }
+    }
+
+    @ViewBuilder private var keyboardMenu: some View {
+        let chosen = model.services.vendors.current
+        ForEach(Vendor.byAccuracy(Vendor.allCases)) { vendor in
+            Button {
+                model.services.vendors.select(vendor)
+            } label: {
+                if vendor == chosen { Label(vendor.name, systemImage: "checkmark") } else { Text(vendor.name) }
+                if vendor == .parakeet { Text("In the app only") } else if !isReady(vendor) { Text("Add a key first") }
+            }
+            .disabled(vendor == .parakeet || !isReady(vendor))
+        }
+    }
+
+    // MARK: Engines
+
+    private func row(_ vendor: Vendor) -> some View {
+        let isOpen = open == vendor
+        return Button {
+            withAnimation(.snappy) { open = isOpen ? nil : vendor }
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(vendor.name).font(.headline).foregroundStyle(Ink.text)
+                        if vendor == .parakeet {
+                            Text("In the app only")
+                                .font(.caption.weight(.semibold)).foregroundStyle(Ink.background)
+                                .padding(.horizontal, 8).padding(.vertical, 2)
+                                .background(Ink.honey, in: .capsule)
+                        }
+                    }
+                    Text("\(vendor.accuracyText), \(price(vendor))").font(.footnote).foregroundStyle(Ink.secondary)
+                }
+                Spacer()
+                state(vendor)
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Ink.secondary)
+                    .rotationEffect(.degrees(isOpen ? 180 : 0))
+            }
+            .padding(.vertical, 4)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(isOpen ? "Hides the options" : "Shows the options")
+        .inkRow()
+    }
+
+    private func price(_ vendor: Vendor) -> String {
+        vendor == .parakeet
+            ? "free, on this \(Ink.device), offline"
+            : "about \((vendor.dollarsPerMinute * 60).formatted(.currency(code: "USD").precision(.fractionLength(2)))) an hour"
+    }
+
+    @ViewBuilder private func state(_ vendor: Vendor) -> some View {
+        if vendor == .parakeet {
+            switch model.parakeet.status {
+            case .ready: status("Downloaded", symbol: "checkmark", done: true)
+            case .downloading(let fraction): status(fraction.formatted(.percent.precision(.fractionLength(0))), symbol: "arrow.down", done: false)
+            case .preparing: status("Preparing", symbol: "hourglass", done: false)
+            case .off, .failed: status("Not downloaded", symbol: nil, done: false)
+            }
+        } else if model.services.hasKey(vendor) {
+            status("Key saved", symbol: "key", done: true)
+        } else {
+            status("No key", symbol: nil, done: false)
+        }
+    }
+
+    private func status(_ title: String, symbol: String?, done: Bool) -> some View {
+        HStack(spacing: 4) {
+            if let symbol { Image(systemName: symbol) }
+            Text(title)
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(done ? Ink.good : Ink.secondary)
+        .fixedSize()
     }
 }
 
-/// Adds, replaces or removes one service's key.
-struct KeySheet: View {
+/// An online engine's options, unfolded under its row: the key, and for Microsoft the region.
+struct KeyPanel: View {
     let services: Services
     let vendor: Vendor
-    @Environment(\.dismiss) private var dismiss
+    /// Called with true once the key is tested and saved, with false once it is removed.
+    let done: (Bool) -> Void
     @State private var form: KeyForm
+    @State private var confirmsRemove = false
 
-    init(services: Services, vendor: Vendor) {
+    init(services: Services, vendor: Vendor, done: @escaping (Bool) -> Void) {
         self.services = services
         self.vendor = vendor
+        self.done = done
         _form = State(initialValue: KeyForm(services: services, vendor: vendor))
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section { KeyFields(form: form).inkRow() } footer: {
-                    if let link = form.help { Link("How do I get a key?", destination: link).padding(.top, 6) }
-                }
-                if let error = form.error { Text(error).foregroundStyle(Ink.honey).inkRow() }
-                Section {
-                    PrimaryButton(title: "Test and save", isWorking: form.isTesting) {
-                        Task { if await form.save() { dismiss() } }
-                    }
-                    .disabled(!form.canSave)
-                    .opacity(form.canSave ? 1 : 0.5)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                    if services.hasKey(vendor) {
-                        Button("Remove this key", role: .destructive) {
-                            try? services.deleteKey(for: vendor)
-                            dismiss()
-                        }
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
-                    }
-                }
+        Group {
+            KeyFields(form: form)
+            if let error = form.error {
+                Text(error).font(.footnote).foregroundStyle(Ink.honey)
             }
-            .inkList()
-            .navigationTitle(vendor.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            HStack {
+                if let link = form.help {
+                    Link("How do I get a key?", destination: link).font(.footnote).foregroundStyle(Ink.honey)
+                }
+                Spacer()
+                if services.hasKey(vendor) {
+                    Button("Remove key", role: .destructive) { confirmsRemove = true }
+                        .buttonStyle(.borderless).foregroundStyle(Ink.stop)
+                }
+                Button {
+                    Task { if await form.save() { done(true) } }
+                } label: {
+                    if form.isTesting { ProgressView() } else { Text(services.hasKey(vendor) ? "Test and replace" : "Test and save") }
+                }
+                .buttonStyle(.borderedProminent).tint(Ink.honey).foregroundStyle(Ink.background)
+                .disabled(!form.canSave || form.isTesting)
+            }
+        }
+        .inkRow()
+        .confirmationDialog("Remove the \(vendor.name) key?", isPresented: $confirmsRemove, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) {
+                try? services.deleteKey(for: vendor)
+                done(false)
+            }
+        } message: {
+            Text("You can paste it again at any time.")
         }
     }
 }
@@ -493,7 +625,7 @@ struct SyncView: View {
                             .font(.subheadline).foregroundStyle(Ink.secondary)
                     }
                     switch sync.problem {
-                    case .full: Text("iCloud is full, so changes stay on this iPhone.").foregroundStyle(Ink.honey)
+                    case .full: Text("iCloud is full, so changes stay on this \(Ink.device).").foregroundStyle(Ink.honey)
                     case .needsUpdate:
                         Text("Another device has a newer SpillQuill. Update this one to keep syncing.").foregroundStyle(Ink.honey)
                     case nil: EmptyView()
@@ -520,8 +652,8 @@ struct SyncView: View {
     }
 
     private func lastSynced(at now: Date) -> String {
-        guard cloud.isAvailable else { return "This iPhone is not signed in to iCloud" }
-        guard let date = cloud.lastSync else { return "Not synced yet on this iPhone" }
+        guard cloud.isAvailable else { return "This \(Ink.device) is not signed in to iCloud" }
+        guard let date = cloud.lastSync else { return "Not synced yet on this \(Ink.device)" }
         if now.timeIntervalSince(date) < 60 { return "Last synced just now" }
         return "Last synced " + date.formatted(.relative(presentation: .named, unitsStyle: .wide))
     }
@@ -617,7 +749,7 @@ struct AboutView: View {
                 Bottle().frame(width: 72, height: 96).padding(.bottom, 10)
                 Text("SpillQuill").font(.title.bold())
                 Text("Version \(Self.version)").foregroundStyle(Ink.secondary).textSelection(.enabled)
-                Text("Dictation for your iPhone, with the service you choose.").padding(.top, 10)
+                Text("Dictation for your \(Ink.device), with the service you choose.").padding(.top, 10)
                 VStack(alignment: .leading, spacing: 14) {
                     Explanation(symbol: "mic", text: "It listens only while you dictate. Your recording goes to that service and nowhere else, and is deleted once the text is written.")
                     Explanation(symbol: "key", text: "Your keys stay in your Keychain.")

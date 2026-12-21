@@ -31,6 +31,9 @@ struct SetupView: View {
             .padding(.horizontal, 10)
             content.frame(maxHeight: .infinity, alignment: .top)
         }
+        // On iPad the steps keep a phone-like width in the middle of the screen.
+        .frame(maxWidth: 620)
+        .frame(maxWidth: .infinity)
         .background(Ink.background)
         .animation(.easeInOut(duration: 0.2), value: step)
     }

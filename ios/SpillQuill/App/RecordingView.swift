@@ -21,13 +21,16 @@ struct RecordingView: View {
                 VStack(spacing: 18) {
                     Image(systemName: problem.isOffline ? "wifi.slash" : "exclamationmark.circle")
                         .font(.system(size: 40)).foregroundStyle(Ink.honey)
-                    Text(problem.message)
+                    Text(problem.needsEngine ? "Choose a dictation engine and paste your key in Settings." : problem.message)
                         .font(.title3).foregroundStyle(Ink.text).multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 32)
                 Spacer()
                 VStack(spacing: 4) {
-                    if problem.canRetry {
+                    if problem.needsEngine {
+                        PrimaryButton(title: "Open Settings") { model.openEngineSettings() }
+                        SecondaryButton(title: "Not now") { close() }
+                    } else if problem.canRetry {
                         PrimaryButton(title: "Try again") { dictation.retry() }
                         SecondaryButton(title: "Discard the recording") { close() }
                     } else {

@@ -1,6 +1,71 @@
 import SwiftUI
 
+/// The iPhone's home, or the iPad's wide window when there is room for it.
 struct HomeView: View {
+    @Bindable var model: AppModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        Group {
+            if sizeClass == .regular {
+                WideHomeView(model: model)
+            } else {
+                PhoneHomeView(model: model)
+            }
+        }
+        .onChange(of: sizeClass, initial: true) { _, size in model.isWide = size == .regular }
+        .fullScreenCover(isPresented: $model.isRecording) { RecordingView(model: model) }
+        .fullScreenCover(isPresented: $model.isSettingUp) { SetupView(model: model) }
+    }
+}
+
+/// The page each route opens, the same on iPhone and iPad.
+struct RouteView: View {
+    let model: AppModel
+    let route: Route
+
+    var body: some View {
+        switch route {
+        case .transcript(let id):
+            if let transcript = model.transcript(id) { TranscriptView(model: model, transcript: transcript) }
+        case .settings: SettingsView(model: model)
+        case .service: ServiceView(model: model)
+        case .languages: LanguagesView(settings: model.services.settings)
+        case .dictionary: DictionaryView(settings: model.services.settings)
+        case .replacements: ReplacementsView(settings: model.services.settings)
+        case .sync: SyncView(sync: model.sync, cloud: model.cloud)
+        case .keyboard: KeyboardSetupView()
+        case .privacy: PrivacyView(model: model)
+        case .about: AboutView()
+        case .statistics: StatisticsView(model: model)
+        }
+    }
+}
+
+/// Texts grouped by day, newest first.
+struct Day {
+    let title: String
+    let transcripts: [Transcript]
+
+    static func group(_ transcripts: [Transcript]) -> [Day] {
+        let calendar = Calendar.current
+        var days: [Day] = []
+        for transcript in transcripts {
+            let date = transcript.createdAt
+            let title = calendar.isDateInToday(date) ? "Today"
+                : calendar.isDateInYesterday(date) ? "Yesterday"
+                : date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+            if days.last?.title == title {
+                days[days.count - 1] = Day(title: title, transcripts: days[days.count - 1].transcripts + [transcript])
+            } else {
+                days.append(Day(title: title, transcripts: [transcript]))
+            }
+        }
+        return days
+    }
+}
+
+private struct PhoneHomeView: View {
     @Bindable var model: AppModel
 
     var body: some View {
@@ -12,10 +77,8 @@ struct HomeView: View {
             }
             .background(Ink.background)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Route.self) { route in destination(route) }
+            .navigationDestination(for: Route.self) { RouteView(model: model, route: $0) }
         }
-        .fullScreenCover(isPresented: $model.isRecording) { RecordingView(model: model) }
-        .fullScreenCover(isPresented: $model.isSettingUp) { SetupView(model: model) }
     }
 
     private var header: some View {
@@ -36,7 +99,7 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var texts: some View {
-        let days = Self.byDay(model.services.history.transcripts)
+        let days = Day.group(model.services.history.transcripts)
         if days.isEmpty {
             VStack(spacing: 10) {
                 Text("Nothing yet").font(.title3.weight(.semibold)).foregroundStyle(Ink.text)
@@ -74,42 +137,6 @@ struct HomeView: View {
             .accessibilityLabel("Start dictating")
         }
         .frame(height: 120)
-    }
-
-    @ViewBuilder private func destination(_ route: Route) -> some View {
-        switch route {
-        case .transcript(let id):
-            if let transcript = model.transcript(id) { TranscriptView(model: model, transcript: transcript) }
-        case .settings: SettingsView(model: model)
-        case .service: ServiceView(model: model)
-        case .languages: LanguagesView(settings: model.services.settings)
-        case .dictionary: DictionaryView(settings: model.services.settings)
-        case .replacements: ReplacementsView(settings: model.services.settings)
-        case .sync: SyncView(sync: model.sync, cloud: model.cloud)
-        case .keyboard: KeyboardSetupView()
-        case .privacy: PrivacyView(model: model)
-        case .about: AboutView()
-        case .statistics: StatisticsView(model: model)
-        }
-    }
-
-    private struct Day { let title: String; let transcripts: [Transcript] }
-
-    private static func byDay(_ transcripts: [Transcript]) -> [Day] {
-        let calendar = Calendar.current
-        var days: [Day] = []
-        for transcript in transcripts {
-            let date = transcript.createdAt
-            let title = calendar.isDateInToday(date) ? "Today"
-                : calendar.isDateInYesterday(date) ? "Yesterday"
-                : date.formatted(.dateTime.weekday(.wide).day().month(.wide))
-            if days.last?.title == title {
-                days[days.count - 1] = Day(title: title, transcripts: days[days.count - 1].transcripts + [transcript])
-            } else {
-                days.append(Day(title: title, transcripts: [transcript]))
-            }
-        }
-        return days
     }
 }
 

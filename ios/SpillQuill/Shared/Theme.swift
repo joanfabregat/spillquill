@@ -4,6 +4,10 @@ import SwiftUI
 enum Ink {
     static let background = Color(hex: 0x16243F)
     static let card = Color(hex: 0x22335A)
+    /// The iPad's side panel, a shade under the window.
+    static let panel = Color(hex: 0x14213A)
+    /// "iPhone" or "iPad", for texts that name the device.
+    @MainActor static var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
     static let line = Color(hex: 0x2C3D60)
     static let rest = Color(hex: 0x46557A)
     static let text = Color(hex: 0xF2F4F8)

@@ -25,6 +25,8 @@ enum Route: Hashable {
 @Observable
 final class AppModel {
     private(set) var services: Services
+    /// Parakeet, for dictation in the app only.
+    let parakeet: Parakeet
     private(set) var dictation: Dictation
     private(set) var sync: SettingsSync
     private(set) var cloud: ICloudStore
@@ -35,10 +37,16 @@ final class AppModel {
     /// The part that was just added, lit up for a moment.
     var justAdded: (id: Transcript.ID, index: Int)?
     var isSettingUp: Bool
+    /// True on the iPad's wide layout, where a new text is selected in the list instead of opened on its own page.
+    var isWide = false
+    /// The text selected in the iPad's list.
+    var selected: Transcript.ID?
     @ObservationIgnored private let recorder = NativeRecorder()
 
     init() {
-        let services = Services()
+        let parakeet = Parakeet(defaults: UserDefaults(suiteName: Services.group) ?? .standard)
+        self.parakeet = parakeet
+        let services = Services(local: parakeet.transcriber, usesLocal: { [parakeet] in parakeet.isUsed })
         self.services = services
         dictation = Dictation(services: services, recorder: recorder)
         let cloud = ICloudStore(defaults: services.defaults)
@@ -51,7 +59,7 @@ final class AppModel {
     /// Picks up the texts that the keyboard added while the app was in the background.
     func refresh() {
         guard !dictation.isBusy, !isRecording else { return }
-        services = Services()
+        services = Services(local: parakeet.transcriber, usesLocal: { [parakeet] in parakeet.isUsed })
         dictation = Dictation(services: services, recorder: recorder)
         cloud = ICloudStore(defaults: services.defaults)
         sync = SettingsSync(settings: services.settings, cloud: cloud, defaults: services.defaults)
@@ -67,7 +75,7 @@ final class AppModel {
         addingTo = transcript
         Task {
             // Without a service, the recording screen says what to do, so the microphone can wait.
-            if services.vendors.current != nil, AVAudioApplication.shared.recordPermission == .undetermined {
+            if services.engine != nil, AVAudioApplication.shared.recordPermission == .undetermined {
                 _ = await AVAudioApplication.requestRecordPermission()
             }
             isRecording = true
@@ -90,6 +98,31 @@ final class AppModel {
         }
     }
 
+    /// Asks the iPad's window to open Settings at these pages.
+    var settingsRequest: [Route]?
+
+    /// Leaves the recording screen for the Dictation Engine settings, where the key is pasted.
+    func openEngineSettings() {
+        dictation.dismissProblem()
+        isRecording = false
+        if isWide {
+            // The sheet can open only once the recording screen has gone.
+            Task {
+                try? await Task.sleep(for: .seconds(0.6))
+                settingsRequest = [.service]
+            }
+        } else {
+            path = [.settings, .service]
+        }
+    }
+
+    /// Removes a whole text.
+    func delete(_ id: Transcript.ID) {
+        if selected == id { selected = nil }
+        path.removeAll { $0 == .transcript(id) }
+        try? services.history.remove(id)
+    }
+
     private func connect() {
         sync.start()
         dictation.onText = { [weak self] transcript in
@@ -106,7 +139,11 @@ final class AppModel {
                 return
             }
             addingTo = nil
-            path = [.transcript(transcript.id)]
+            if isWide {
+                selected = transcript.id
+            } else {
+                path = [.transcript(transcript.id)]
+            }
         }
     }
 }

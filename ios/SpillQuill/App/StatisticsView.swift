@@ -29,7 +29,7 @@ struct WeekStrip: View {
 }
 
 /// One small bar a day, today in honey.
-private struct Sparkline: View {
+struct Sparkline: View {
     let bars: [UsageReport.Bar]
 
     var body: some View {
@@ -46,15 +46,30 @@ private struct Sparkline: View {
     }
 }
 
-/// The same numbers as the Mac's Statistics pane, stacked for a phone.
+/// The same numbers as the Mac's Statistics pane, stacked for a phone, or in the iPad's side panel.
 struct StatisticsView: View {
     let model: AppModel
+    var inPanel = false
     @State private var period = UsagePeriod.week
 
     var body: some View {
+        if inPanel {
+            content.background(Ink.panel)
+        } else {
+            content
+                .background(Ink.background)
+                .navigationTitle("Statistics")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var content: some View {
         let report = UsageReport(model.services.usage.entries, period: period)
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if inPanel {
+                    Text("Statistics").font(.title3.weight(.bold)).foregroundStyle(Ink.text).padding(.top, 4)
+                }
                 Picker("Period", selection: $period) {
                     ForEach(UsagePeriod.allCases) { Text($0.title).tag($0) }
                 }
@@ -74,14 +89,11 @@ struct StatisticsView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 chart(report)
                 if !report.services.isEmpty { services(report) }
-                Text("Costs are estimates from public prices. Only these numbers are kept on your iPhone, never what you said.")
+                Text("Costs are estimates from public prices. Only these numbers are kept on your \(Ink.device), never what you said.")
                     .font(.footnote).foregroundStyle(Ink.secondary).padding(.horizontal, 4)
             }
-            .padding(.horizontal, 16).padding(.bottom, 24)
+            .padding(.horizontal, 16).padding(.bottom, 24).padding(.top, inPanel ? 14 : 0)
         }
-        .background(Ink.background)
-        .navigationTitle("Statistics")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func tile(_ title: String, _ value: String, _ note: String) -> some View {
