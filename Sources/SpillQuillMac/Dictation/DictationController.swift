@@ -8,6 +8,16 @@ final class DictationController {
         case idle, askingPermission, recording, transcribing
     }
 
+    /// Where the text of a dictation goes.
+    enum Destination: Equatable {
+        /// Pasted where the cursor is, in any app. What the shortcut does.
+        case cursor
+        /// Only into the history, from the record button of the window.
+        case window
+        /// Added to the end of an earlier transcript, from its Add More button.
+        case appending(Transcript.ID)
+    }
+
     struct Services {
         /// What the chosen vendor reads. Nil while none is set up.
         var recordingFormat: @MainActor () -> RecordingFormat?
@@ -22,6 +32,8 @@ final class DictationController {
         var vendor: @MainActor () -> Vendor? = { nil }
         /// Whether Parakeet transcribes the next dictation because there is no connection.
         var isOffline: @MainActor () -> Bool = { false }
+        /// Adds the text of the first transcript to the second one, and forgets the first.
+        var append: @MainActor (Transcript.ID, Transcript.ID) throws -> Void = { _, _ in }
     }
 
     /// Too short for even a quick "yes".
@@ -34,10 +46,18 @@ final class DictationController {
 
     private(set) var state = State.idle {
         didSet {
-            if state == .idle { startedOffline = false }
+            if state == .idle {
+                startedOffline = false
+                destination = .cursor
+                recordingStartedAt = nil
+            }
             onChange?()
         }
     }
+    /// Where the current dictation goes. Back to the cursor once it is done.
+    private(set) var destination = Destination.cursor
+    /// When the current recording started, for the timer in the window.
+    private(set) var recordingStartedAt: Date?
     /// The recording started without a connection, so Parakeet transcribes it.
     private(set) var startedOffline = false
     /// The vendor that transcribed the last dictation in place of the chosen one, for a moment.
@@ -55,6 +75,8 @@ final class DictationController {
     private let standInLength: Duration
     private var standInTimer: Task<Void, Never>?
     private var startsAfterPermission = false
+    /// Where the next recording goes, kept while macOS asks about the microphone.
+    private var requestedDestination = Destination.cursor
     private var recording: Recording?
     private var lengthLimit: Task<Void, Never>?
     /// Nil once the transcript is saved, because then there is nothing left to cancel.
@@ -76,7 +98,9 @@ final class DictationController {
 
     func start() {
         switch state {
-        case .idle: beginIfPossible()
+        case .idle:
+            requestedDestination = .cursor
+            beginIfPossible()
         case .transcribing: services.beep()
         case .askingPermission, .recording: break
         }
@@ -91,10 +115,11 @@ final class DictationController {
         }
     }
 
-    /// The Start/Stop menu item.
-    func toggle() {
+    /// The Start/Stop menu item, and the record buttons of the window.
+    func toggle(into destination: Destination = .cursor) {
         switch state {
         case .idle:
+            requestedDestination = destination
             beginIfPossible()
         case .askingPermission:
             // A second press means "stop", so answering the system question must not start a recording.
@@ -132,8 +157,8 @@ final class DictationController {
         guard services.recordings.pending.contains(recording), checkVendor() else { return }
         problem = nil
         notice = nil
-        transcribe(recording) { [services] text in
-            services.output.copy(text)
+        transcribe(recording) { [services] transcript in
+            services.output.copy(transcript.text)
             self.notice = "The retried transcript is on the clipboard."
         }
     }
@@ -236,6 +261,8 @@ final class DictationController {
             return report(.cannotRecord(error))
         }
         startedOffline = services.isOffline()
+        destination = requestedDestination
+        recordingStartedAt = Date()
         state = .recording
         services.cancelKey.arm { [weak self] in self?.cancel() }
         lengthLimit = Task { [weak self, maximumLength] in
@@ -267,8 +294,17 @@ final class DictationController {
             if stoppedEarly { report(.nothingRecorded) }
             return
         }
-        transcribe(recording, forgetsSilence: length < Self.minimumSilence && !stoppedEarly) { [services] text in
-            switch await services.output.paste(text) {
+        let destination = self.destination
+        transcribe(recording, forgetsSilence: length < Self.minimumSilence && !stoppedEarly) { [services] transcript in
+            switch destination {
+            case .cursor: break
+            case .window: return
+            case .appending(let target):
+                // If that fails, the text is still in the history as a transcript of its own.
+                try? services.append(transcript.id, target)
+                return
+            }
+            switch await services.output.paste(transcript.text) {
             case .pasted: if stoppedEarly { self.report(.stoppedEarly) }
             case .copied:
                 self.notice = "The text is on the clipboard. Press Command-V to paste it."
@@ -314,7 +350,7 @@ final class DictationController {
 
     /// The processor saves the transcript, or keeps the audio if it fails, before it returns.
     private func transcribe(
-        _ recording: Recording, forgetsSilence: Bool = false, deliver: @escaping @MainActor (String) async -> Void
+        _ recording: Recording, forgetsSilence: Bool = false, deliver: @escaping @MainActor (Transcript) async -> Void
     ) {
         self.recording = recording
         state = .transcribing
@@ -326,7 +362,7 @@ final class DictationController {
                 // After a cancellation the state belongs to the next dictation, which may have started already.
                 guard !Task.isCancelled else { return }
                 endTranscription()
-                await deliver(transcript.text)
+                await deliver(transcript)
                 if let used = transcript.vendor, let chosen, used != chosen { showStandIn(used) }
             } catch {
                 guard !Task.isCancelled else { return }

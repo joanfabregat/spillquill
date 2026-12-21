@@ -10,6 +10,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         var discard: @MainActor (Recording) -> Void
         var fix: @MainActor (Problem.Remedy) -> Void
         var openWindow: @MainActor () -> Void
+        var openSettings: @MainActor () -> Void
         var openAbout: @MainActor () -> Void
         var quit: @MainActor () -> Void
     }
@@ -73,6 +74,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         // The icons go in the check mark column, so that the titles stay lined up with the others.
         addWithShortcut("Open SpillQuill…", key: "o", shown: "⌘O") { [actions] in actions.openWindow() }
             .offStateImage = MenuPanels.mark("macwindow")
+        addWithShortcut("Settings…", key: ",", shown: "⌘,") { [actions] in actions.openSettings() }
+            .offStateImage = MenuPanels.mark("gearshape")
         add("About SpillQuill") { [actions] in actions.openAbout() }.offStateImage = MenuPanels.mark("info.circle")
         addWithShortcut("Quit SpillQuill", key: "q", shown: "⌘Q") { [actions] in actions.quit() }
             .offStateImage = MenuPanels.mark("power")

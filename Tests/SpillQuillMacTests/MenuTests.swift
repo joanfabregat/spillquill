@@ -36,7 +36,7 @@ struct MenuTests {
             microphone: MicrophoneChoice(defaults: storage.defaults, microphones: microphones),
             vendors: vendors,
             actions: .init(
-                copy: { copied.texts.append($0) }, selectVendor: { [vendors] in vendors.select($0) }, discard: { _ in }, fix: { _ in }, openWindow: {}, openAbout: {}, quit: {}
+                copy: { copied.texts.append($0) }, selectVendor: { [vendors] in vendors.select($0) }, discard: { _ in }, fix: { _ in }, openWindow: {}, openSettings: {}, openAbout: {}, quit: {}
             )
         )
         menu.rebuild()

@@ -62,6 +62,39 @@ struct DictationControllerTests {
         #expect(controller.problem == nil)
     }
 
+    @Test func theWindowKeepsItsDictationsToItself() async {
+        controller.toggle(into: .window)
+        #expect(controller.destination == .window)
+        #expect(controller.recordingStartedAt != nil)
+        controller.toggle()
+        #expect(await eventually { processor.isWaiting })
+        processor.finish(.success("Hello"))
+        #expect(await eventually { controller.state == .idle })
+        #expect(output.pasted.isEmpty)
+        #expect(log.events == ["saved"])
+        // The shortcut pastes again afterwards.
+        #expect(controller.destination == .cursor)
+        #expect(controller.recordingStartedAt == nil)
+        await dictate(.success("Again"))
+        #expect(output.pasted == ["Again"])
+    }
+
+    @Test func addsMoreToAnEarlierTranscript() async {
+        final class Appended { var pairs: [[UUID]] = [] }
+        let appended = Appended()
+        var services = services
+        services.append = { appended.pairs.append([$0, $1]) }
+        let controller = DictationController(services: services)
+        let earlier = UUID(), more = Transcript(text: "And bread.")
+        controller.toggle(into: .appending(earlier))
+        controller.toggle()
+        #expect(await eventually { processor.isWaiting })
+        processor.finish(transcript: .success(more))
+        #expect(await eventually { controller.state == .idle })
+        #expect(appended.pairs == [[more.id, earlier]])
+        #expect(output.pasted.isEmpty)
+    }
+
     @Test func neverDeletesARecordingDuringItsRetry() async {
         let failed = Recording(url: URL(filePath: "/dev/null"))
         recordings.pending = [failed]

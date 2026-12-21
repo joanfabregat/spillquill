@@ -32,6 +32,23 @@ struct HistoryStoreTests {
         #expect(history.transcripts.count == 6)
     }
 
+    @Test func addsMoreToAnEarlierTranscript() throws {
+        let history = HistoryStore(directory: directory)
+        let first = Transcript(text: "Buy milk.", createdAt: Date(timeIntervalSince1970: 100))
+        try history.add(first)
+        try history.add(Transcript(text: "Call Sam."))
+        let more = Transcript(text: "And bread.")
+        try history.add(more)
+        try history.append(more.id, to: first.id)
+        #expect(history.transcripts.map(\.text) == ["Call Sam.", "Buy milk. And bread."])
+        #expect(history.transcripts[1].id == first.id)
+        #expect(history.transcripts[1].createdAt == first.createdAt)
+        #expect(HistoryStore(directory: directory).transcripts == history.transcripts)
+        // Gone in the meantime: nothing changes.
+        try history.append(UUID(), to: first.id)
+        #expect(history.transcripts.count == 2)
+    }
+
     @Test func onlyTheUserCanOpenTheFiles() throws {
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755]

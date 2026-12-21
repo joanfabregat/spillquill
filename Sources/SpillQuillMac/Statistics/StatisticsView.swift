@@ -18,6 +18,7 @@ final class StatisticsModel {
     }
 
     var isEmpty: Bool { usage.entries.isEmpty }
+    var entries: [Usage] { usage.entries }
     var report: UsageReport { UsageReport(usage.entries, period: period) }
 
     func reset() {
@@ -32,6 +33,8 @@ final class StatisticsModel {
 
 struct StatisticsView: View {
     @Bindable var model: StatisticsModel
+    /// In the side panel of the window: one column.
+    var isCompact = false
 
     var body: some View {
         if model.isEmpty {
@@ -40,7 +43,7 @@ struct StatisticsView: View {
                 description: Text("SpillQuill counts your words from the next dictation on.")
             )
         } else {
-            ScrollView { content(model.report).padding(20) }
+            ScrollView { content(model.report).padding(isCompact ? 16 : 20) }
         }
     }
 
@@ -55,7 +58,8 @@ struct StatisticsView: View {
             .padding(.bottom, 4)
 
             // All as high as the highest one.
-            HStack(spacing: 12) {
+            let tiles = isCompact ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+            tiles {
                 StatisticsTile(title: "Words dictated", value: report.words.formatted(), note: report.comparison)
                 StatisticsTile(
                     title: "Time speaking", value: UsageReport.duration(report.seconds),
@@ -68,7 +72,7 @@ struct StatisticsView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
 
-            WordsChart(report: report, selected: $model.selected).statisticsCard()
+            WordsChart(report: report, selected: $model.selected, height: isCompact ? 140 : 190).statisticsCard()
             if !report.services.isEmpty { ServicesTable(report: report).statisticsCard() }
 
             HStack(alignment: .firstTextBaseline) {
@@ -108,6 +112,7 @@ private struct StatisticsTile: View {
 private struct WordsChart: View {
     let report: UsageReport
     @Binding var selected: Int?
+    var height: Double = 190
 
     /// With few bars, each has its number above it.
     private var showsNumbers: Bool { report.bars.count <= 12 }
@@ -127,7 +132,7 @@ private struct WordsChart: View {
                 Spacer()
                 Text(caption).foregroundStyle(.secondary)
             }
-            chart.frame(height: 190)
+            chart.frame(height: height)
         }
     }
 

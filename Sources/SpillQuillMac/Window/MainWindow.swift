@@ -1,114 +1,66 @@
 import AppKit
-import Observation
 import SwiftUI
 import SpillQuillCore
 
-enum Page: CaseIterable, Identifiable {
-    case transcripts, statistics, general, dictation, vendors, languages, vocabulary, replacements, permissions, privacy
-
-    static let settings = allCases.filter { $0 != .transcripts && $0 != .statistics }
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .transcripts: "Transcripts"
-        case .statistics: "Statistics"
-        case .general: "General"
-        case .dictation: "Dictation"
-        case .vendors: "Dictation Engine"
-        case .languages: "Languages"
-        case .vocabulary: "Personal Dictionary"
-        case .replacements: "Replacements"
-        case .privacy: "Privacy"
-        case .permissions: "Permissions"
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .transcripts: "text.bubble"
-        case .statistics: "chart.bar"
-        case .general: "gearshape"
-        case .dictation: "mic"
-        case .vendors: "waveform"
-        case .languages: "globe"
-        case .vocabulary: "text.book.closed"
-        case .replacements: "arrow.left.arrow.right"
-        case .privacy: "hand.raised"
-        case .permissions: "lock.shield"
-        }
-    }
-}
-
-@MainActor
-@Observable
-final class Navigation {
-    var page: Page? = .transcripts
-}
-
-/// Recent transcripts and all settings.
+/// The transcripts, with a record button to dictate into the window, and the statistics at the side.
 @MainActor
 final class MainWindow: NSObject, NSWindowDelegate {
     private let window: NSWindow
-    private let navigation = Navigation()
-    private let system = SystemStatus()
-    private let shortcutRecorder: ShortcutRecorder
 
     init(
-        settings: AppSettings, history: HistoryStore, usage: UsageStore, transcripts: TranscriptsModel,
-        shortcut: GlobalShortcut, vendors: VendorSetup, sync: SettingsSync?,
-        icons: MenuBarIconChoice, updates: Updates?, microphone: MicrophoneChoice,
-        selectVendor: @escaping @MainActor (Vendor) -> Void,
-        fix: @escaping @MainActor (Problem.Remedy) -> Void
+        model: WindowModel, transcripts: TranscriptsModel, statistics: StatisticsModel, history: HistoryForm,
+        shortcut: GlobalShortcut
     ) {
-        shortcutRecorder = ShortcutRecorder(shortcut: shortcut)
         let view = MainView(
-            navigation: navigation, transcripts: transcripts, statistics: StatisticsModel(usage: usage),
-            system: system, recorder: shortcutRecorder,
-            languages: LanguagesForm(settings: settings), vocabulary: VocabularyForm(settings: settings),
-            replacements: ReplacementsForm(settings: settings), history: HistoryForm(history: history),
-            shortcut: shortcut, vendors: vendors, sync: sync, icons: icons, updates: updates,
-            microphone: microphone, settings: settings, selectVendor: selectVendor, fix: fix
+            window: model, transcripts: transcripts, statistics: statistics, history: history, shortcut: shortcut
         )
         let hosting = NSHostingController(rootView: view)
         hosting.sceneBridgingOptions = [.title, .toolbars]
         hosting.sizingOptions = .minSize
         window = NSWindow(contentViewController: hosting)
         super.init()
-        window.title = Page.transcripts.title
-        // The sidebar reaches the top of the window, as it does in Apple's own apps.
+        model.onStatisticsToggled = { [weak self] in self?.makeRoom(for: $0) }
+        window.title = "SpillQuill"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.setContentSize(NSSize(width: 820, height: 600))
+        window.setContentSize(NSSize(width: 960, height: 660))
         window.center()
         window.setFrameAutosaveName("Main")
     }
 
-    func show(_ page: Page? = nil) {
-        if let page { navigation.page = page }
-        system.refresh()
+    /// Wider by the width of the statistics panel, or narrower again, as far as the screen allows.
+    private func makeRoom(for opens: Bool) {
+        var frame = window.frame
+        let change = MainView.panelWidth + 1
+        if opens {
+            let visible = window.screen?.visibleFrame ?? frame
+            let added = min(change, max(0, visible.maxX - frame.maxX) + max(0, frame.minX - visible.minX))
+            frame.size.width += added
+            frame.origin.x = min(frame.origin.x, visible.maxX - frame.width)
+        } else {
+            frame.size.width = max(window.minSize.width, frame.width - change)
+        }
+        window.setFrame(frame, display: true, animate: true)
+    }
+
+    func show() {
         Alerts.bringToFront(window)
     }
 
-    func refresh() {
-        system.refresh()
-    }
-
-    func windowDidResignKey(_ notification: Notification) {
-        shortcutRecorder.stop()
-    }
-
     var isOpen: Bool { window.isVisible }
+    var isKey: Bool { window.isKeyWindow }
 
     /// Command-Q, while the window is open: quitting can look like closing the window, as SpillQuill keeps running
     /// in the menu bar. Closing the window does not ask.
-    func askToCloseOrQuit() {
+    func askToCloseOrQuit() { Self.askToCloseOrQuit(window) }
+
+    static func askToCloseOrQuit(_ window: NSWindow) {
         // Already asking, or waiting for another answer.
         guard window.attachedSheet == nil else { return NSSound.beep() }
         window.makeKeyAndOrderFront(nil)
-        Self.closeOrQuitAlert().beginSheetModal(for: window) { [window] response in
+        closeOrQuitAlert().beginSheetModal(for: window) { [window] response in
             switch response {
             case .alertFirstButtonReturn: window.close()
             case .alertSecondButtonReturn: NSApp.terminate(nil)
