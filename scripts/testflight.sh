@@ -79,7 +79,24 @@ jq -r '.data[] | "\(.id) \(.attributes.name)"' <<<"$groups" | while read -r grou
 done
 
 # Apple reviews one build of a version at a time, and usually lets later builds of the same version through at
-# once. A refusal here leaves the build in its groups, waiting to be submitted by hand, so it only warns.
+# once. An older build of this version still waiting for review would block this one, perhaps for days, and the
+# API cannot withdraw a review. Expiring that build withdraws it, as fastlane's reject_build_waiting_for_review
+# does. Its testers get this build instead.
+older="$(api GET "/builds?filter%5Bapp%5D=$APP_ID&filter%5BpreReleaseVersion.version%5D=$VERSION&filter%5BpreReleaseVersion.platform%5D=$PLATFORM&filter%5Bexpired%5D=false&filter%5BbetaAppReviewSubmission.betaReviewState%5D=WAITING_FOR_REVIEW,IN_REVIEW&fields%5Bbuilds%5D=version&limit=50")" \
+    || { echo "::warning::Could not list the builds waiting for review: $older"; older='{"data":[]}'; }
+# Only builds older than this one, so that a run for an older tag never withdraws a newer build.
+jq -r --arg build "$build" --argjson number "$BUILD" \
+    '.data[] | select(.id != $build and (.attributes.version | tonumber? // empty) < $number) | "\(.id) \(.attributes.version)"' \
+    <<<"$older" | while read -r id number; do
+    if api PATCH "/builds/$id" "$(jq -n --arg id "$id" \
+        '{data: {type: "builds", id: $id, attributes: {expired: true}}}')" >/dev/null; then
+        echo "Expired build $number, which was waiting for Beta App Review, to submit build $BUILD instead"
+    else
+        echo "::warning::Could not expire build $number, which waits for Beta App Review"
+    fi
+done
+
+# A refusal here leaves the build in its groups, waiting to be submitted by hand, so it only warns.
 if result="$(api POST /betaAppReviewSubmissions "$(jq -n --arg build "$build" \
     '{data: {type: "betaAppReviewSubmissions", relationships: {build: {data: {type: "builds", id: $build}}}}}')" 2>/dev/null)"; then
     echo "Sent the build to Beta App Review"
