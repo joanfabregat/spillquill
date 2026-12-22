@@ -27,6 +27,8 @@ final class Services {
     let appOnline: AppOnlineChoice
     /// True while the app dictates with Parakeet. Always false in the keyboard, which has no model.
     let usesLocal: @MainActor @Sendable () -> Bool
+    /// Told when a key was saved (true) or removed here, so that iCloud hears which engines have one.
+    var onKeyChange: (@MainActor (Vendor, Bool) -> Void)?
 
     /// `local` is Parakeet, which only the app passes.
     init(local: (any Transcribing)? = nil, usesLocal usesLocalWhenAsked: @escaping @MainActor @Sendable () -> Bool = { false }) {
@@ -35,7 +37,10 @@ final class Services {
             ?? URL.applicationSupportDirectory
         let settings = AppSettings(defaults: defaults)
         let keyStores = Dictionary(uniqueKeysWithValues: Vendor.online.map {
-            ($0, KeychainAPIKeyStore(service: Self.identifier, vendor: $0))
+            ($0, KeychainAPIKeyStore(
+                service: Self.identifier, vendor: $0, keychain: .dataProtection(group: nil),
+                syncs: KeySync.syncs(suiteName: Self.group)
+            ))
         })
         let vendors = VendorChoice(ready: Self.ready(keyStores: keyStores, settings: settings), defaults: defaults)
         let history = HistoryStore(
@@ -108,11 +113,20 @@ final class Services {
         if vendor == .microsoft { settings.setMicrosoftEndpoint(endpoint) }
         vendors.add(vendor)
         vendors.select(vendor)
+        onKeyChange?(vendor, true)
+    }
+
+    /// Picks up keys that iCloud Keychain brought since launch, or that are no longer used once key sync is off.
+    func reloadKeys() {
+        let ready = Self.ready(keyStores: keyStores, settings: settings)
+        for vendor in ready where !vendors.ready.contains(vendor) { vendors.add(vendor) }
+        for vendor in vendors.ready where !ready.contains(vendor) { vendors.remove(vendor) }
     }
 
     func deleteKey(for vendor: Vendor) throws {
         try keyStores[vendor]?.delete()
         vendors.remove(vendor)
+        onKeyChange?(vendor, false)
     }
 
     private static func ready(keyStores: [Vendor: KeychainAPIKeyStore], settings: AppSettings) -> Set<Vendor> {

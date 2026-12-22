@@ -33,7 +33,7 @@ struct RouteView: View {
         case .languages: LanguagesView(settings: model.services.settings)
         case .dictionary: DictionaryView(settings: model.services.settings)
         case .replacements: ReplacementsView(settings: model.services.settings)
-        case .sync: SyncView(sync: model.sync, cloud: model.cloud)
+        case .sync: SyncView(sync: model.sync, keySync: model.keySync, cloud: model.cloud, services: model.services)
         case .keyboard: KeyboardSetupView()
         case .privacy: PrivacyView(model: model)
         case .about: AboutView()

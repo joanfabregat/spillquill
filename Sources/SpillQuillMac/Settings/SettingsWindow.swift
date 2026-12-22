@@ -72,7 +72,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     init(
         settings: AppSettings, history: HistoryForm, shortcut: GlobalShortcut, vendors: VendorSetup,
-        sync: SettingsSync?, icons: MenuBarIconChoice, updates: Updates?, microphone: MicrophoneChoice,
+        sync: SettingsSync?, keySync: KeySync?, icons: MenuBarIconChoice, updates: Updates?, microphone: MicrophoneChoice,
         system: SystemStatus,
         selectVendor: @escaping @MainActor (Vendor) -> Void,
         fix: @escaping @MainActor (Problem.Remedy) -> Void
@@ -83,7 +83,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             navigation: navigation, system: system, recorder: shortcutRecorder,
             languages: LanguagesForm(settings: settings), vocabulary: VocabularyForm(settings: settings),
             replacements: ReplacementsForm(settings: settings), history: history,
-            shortcut: shortcut, vendors: vendors, sync: sync, icons: icons, updates: updates,
+            shortcut: shortcut, vendors: vendors, sync: sync, keySync: keySync, icons: icons, updates: updates,
             microphone: microphone, settings: settings, selectVendor: selectVendor, fix: fix
         )
         let hosting = NSHostingController(rootView: view)
@@ -136,6 +136,7 @@ struct SettingsView: View {
     let shortcut: GlobalShortcut
     let vendors: VendorSetup
     let sync: SettingsSync?
+    let keySync: KeySync?
     let icons: MenuBarIconChoice
     let updates: Updates?
     let microphone: MicrophoneChoice
@@ -177,7 +178,7 @@ struct SettingsView: View {
     @ViewBuilder private var detail: some View {
         switch navigation.page ?? .general {
         case .general:
-            GeneralSettings(system: system, sync: sync, icons: icons, updates: updates)
+            GeneralSettings(system: system, sync: sync, keySync: keySync, icons: icons, updates: updates)
         case .dictation:
             DictationSettings(
                 system: system, recorder: recorder, shortcut: shortcut, microphone: microphone, settings: settings, fix: fix
@@ -188,7 +189,7 @@ struct SettingsView: View {
         case .vocabulary: VocabularySettings(form: vocabulary)
         case .replacements: ReplacementSettings(form: replacements)
         case .privacy: PrivacySettings(
-                form: history, vendor: vendors.choice.current, usesICloud: sync?.isOn ?? false
+                form: history, vendor: vendors.choice.current, usesICloud: sync?.isOn ?? false, syncsKeys: keySync?.isSyncing ?? false
             )
         case .permissions: PermissionSettings(system: system, fix: fix)
         }

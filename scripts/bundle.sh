@@ -86,6 +86,14 @@ if [ -n "${SPILLQUILL_PROFILE:-}" ]; then
     for entry in application-identifier:"$id" developer.team-identifier:"$team" developer.ubiquity-kvstore-identifier:"$id"; do
         /usr/libexec/PlistBuddy -c "Add :com.apple.${entry%%:*} string ${entry#*:}" "$entitlements"
     done
+    # The iPhone app's keychain group, so that API keys can sync through iCloud Keychain. Without it, they stay
+    # in the older keychain of this Mac.
+    if allowed keychain-access-groups > /dev/null 2>&1; then
+        /usr/libexec/PlistBuddy -c "Add :keychain-access-groups array" -c "Add :keychain-access-groups:0 string $id" \
+            "$entitlements"
+    else
+        echo "No keychain group in the profile: API keys will not sync" >&2
+    fi
     # install, not cp: the profile is written privately, and the store refuses files that only their owner can read.
     install -m 644 "$SPILLQUILL_PROFILE" "$app/Contents/embedded.provisionprofile"
 fi

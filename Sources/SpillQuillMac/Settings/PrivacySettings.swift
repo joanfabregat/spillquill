@@ -5,6 +5,7 @@ struct PrivacySettings: View {
     @Bindable var form: HistoryForm
     let vendor: Vendor?
     let usesICloud: Bool
+    let syncsKeys: Bool
 
     var body: some View {
         Form {
@@ -20,6 +21,9 @@ struct PrivacySettings: View {
                 if usesICloud {
                     Text("Your personal dictionary, replacements and languages are also kept in your own iCloud account, to "
                         + "sync them. You can turn that off under General.")
+                    if syncsKeys {
+                        Text("Your API keys are kept in iCloud Keychain, which encrypts them end to end, so Apple can’t read them.")
+                    }
                 }
             }
             Section {
