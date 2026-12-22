@@ -32,6 +32,16 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/SpillQuillMac" "$app/Contents/MacOS/SpillQuill"
 cp macos/Info.plist "$app/Contents/Info.plist"
 cp macos/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+# The icon with its light and dark versions, for macOS 26 and later. It is the same file as in the iPhone and iPad app.
+# Only the full Xcode can build it. Without Xcode, the app keeps the light icon above.
+if xcrun --find actool > /dev/null 2>&1; then
+    xcrun actool ios/SpillQuill/App/AppIcon.icon --compile "$app/Contents/Resources" --platform macosx \
+        --minimum-deployment-target 15.0 --app-icon AppIcon --output-partial-info-plist /dev/null > /dev/null
+    [ -f "$app/Contents/Resources/Assets.car" ] || { echo "actool did not build the icon" >&2; exit 1; }
+    plutil -insert CFBundleIconName -string AppIcon "$app/Contents/Info.plist"
+    # actool also writes a smaller AppIcon.icns.
+    cp macos/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+fi
 plutil -replace CFBundleShortVersionString -string "${SPILLQUILL_VERSION:-0.0.0-dev}" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "${SPILLQUILL_BUILD:-1}" "$app/Contents/Info.plist"
 plist="$app/Contents/Info.plist"
