@@ -94,12 +94,18 @@ jobs:
             printf '%s\n' "$ASC_KEY_P8" > "$keys/AuthKey_$ASC_KEY_ID.p8"
             base64 --decode <<<"$PROFILE" > "$SPILLQUILL_PROFILE"
           )
-          scripts/package-store.sh "$VERSION"
-          package="build/store/SpillQuill-${VERSION%%-*}.pkg"
-          API_PRIVATE_KEYS_DIR="$keys" xcrun altool --upload-app --type macos --file "$package" \
-            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
+          export ASC_KEY="$keys/AuthKey_$ASC_KEY_ID.p8"
+          # A second run on the same tag only finishes giving the build to the groups: Apple refuses it twice.
+          if VERSION="${VERSION%%-*}" scripts/testflight.sh --uploaded; then
+            echo "Build $BUILD is already in App Store Connect"
+          else
+            scripts/package-store.sh "$VERSION"
+            package="build/store/SpillQuill-${VERSION%%-*}.pkg"
+            API_PRIVATE_KEYS_DIR="$keys" xcrun altool --upload-app --type macos --file "$package" \
+              --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
+          fi
           # Then to the external groups, such as a public beta.
-          ASC_KEY="$keys/AuthKey_$ASC_KEY_ID.p8" VERSION="${VERSION%%-*}" scripts/testflight.sh
+          VERSION="${VERSION%%-*}" scripts/testflight.sh
 
       - name: Remove the certificates
         if: always()
@@ -177,11 +183,15 @@ jobs:
             base64 --decode <<<"$KEYBOARD_PROFILE" > "$SPILLQUILL_IOS_PROFILES/keyboard.mobileprovision"
             base64 --decode <<<"$WATCH_PROFILE" > "$SPILLQUILL_IOS_PROFILES/watch.mobileprovision"
           )
-          scripts/package-ios.sh "$VERSION"
-          API_PRIVATE_KEYS_DIR="$keys" xcrun altool --upload-app --type ios --file build/ios/SpillQuill.ipa \
-            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
-          ASC_KEY="$keys/AuthKey_$ASC_KEY_ID.p8" VERSION="${VERSION%%-*}" PLATFORM=IOS \
-            WHAT_TO_TEST=ios/WhatToTest.txt scripts/testflight.sh
+          export ASC_KEY="$keys/AuthKey_$ASC_KEY_ID.p8" PLATFORM=IOS
+          if VERSION="${VERSION%%-*}" scripts/testflight.sh --uploaded; then
+            echo "Build $BUILD is already in App Store Connect"
+          else
+            scripts/package-ios.sh "$VERSION"
+            API_PRIVATE_KEYS_DIR="$keys" xcrun altool --upload-app --type ios --file build/ios/SpillQuill.ipa \
+              --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
+          fi
+          VERSION="${VERSION%%-*}" WHAT_TO_TEST=ios/WhatToTest.txt scripts/testflight.sh
 
       - name: Remove the certificate
         if: always()

@@ -38,7 +38,7 @@ Apple reviews one build of each version at a time, and a review can wait for day
 
 Nothing is submitted for App Store review automatically: that is done by hand in App Store Connect.
 
-The workflow can also be started by hand for a tag, from the Actions tab or with `gh workflow run testflight.yml --ref v0.1.0-beta.2`. Apple refuses a build number twice, so a second run on the same commit fails to upload.
+The workflow can also be started by hand for a tag, from the Actions tab or with `gh workflow run testflight.yml --ref v0.1.0-beta.2`. Apple refuses a build number twice, so a second run on the same commit skips the upload when App Store Connect already has the build, and only finishes giving it to the groups and to Beta App Review. A run uses the workflow from its tag, so a fix to this workflow reaches only later tags.
 
 ## Set up once
 
