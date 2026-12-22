@@ -98,7 +98,8 @@ struct Bottle: View {
     }()
 }
 
-/// A flat line at rest. While you speak it follows your voice.
+/// A flat line at rest. While you speak it follows your voice. Drawn as a shape: a `Canvas` stops drawing in the
+/// keyboard once it has recorded.
 struct InkLine: View {
     /// Nil draws the line at rest.
     var level: Double?
@@ -109,38 +110,44 @@ struct InkLine: View {
     var body: some View {
         if let level {
             TimelineView(.animation) { timeline in
-                let time = timeline.date.timeIntervalSinceReferenceDate
-                Canvas { context, size in
-                    context.stroke(
-                        Self.wave(in: size, level: level, time: time), with: .color(color),
-                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
-                    )
-                }
+                Wave(level: level, time: timeline.date.timeIntervalSinceReferenceDate)
+                    .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
             }
             .accessibilityHidden(true)
         } else {
-            Canvas { context, size in
-                var path = Path()
-                path.move(to: CGPoint(x: 1, y: size.height / 2))
-                path.addLine(to: CGPoint(x: size.width - 1, y: size.height / 2))
-                context.stroke(path, with: .color(rest), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-            }
-            .accessibilityHidden(true)
+            Flat()
+                .stroke(rest, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .accessibilityHidden(true)
         }
     }
 
-    private static func wave(in size: CGSize, level: Double, time: Double) -> Path {
-        var path = Path()
-        let middle = size.height / 2
-        let height = middle * 0.9 * max(0.08, min(level, 1))
-        for x in stride(from: 1.0, through: size.width - 1, by: 2) {
-            let along = x / size.width
-            // Strongest in the middle, calm at both ends.
-            let envelope = sin(.pi * along) * (0.35 + 0.65 * (0.5 + 0.5 * sin(x * 0.047 + time * 1.7)))
-            let y = middle + height * envelope * (0.62 * sin(x * 0.36 - time * 9) + 0.38 * sin(x * 0.21 + time * 5))
-            if x == 1 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+    private struct Flat: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX + 1, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX - 1, y: rect.midY))
+            return path
         }
-        return path
+    }
+
+    private struct Wave: Shape {
+        let level: Double
+        let time: Double
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            let size = rect.size
+            let middle = size.height / 2
+            let height = middle * 0.9 * max(0.08, min(level, 1))
+            for x in stride(from: 1.0, through: size.width - 1, by: 2) {
+                let along = x / size.width
+                // Strongest in the middle, calm at both ends.
+                let envelope = sin(.pi * along) * (0.35 + 0.65 * (0.5 + 0.5 * sin(x * 0.047 + time * 1.7)))
+                let y = middle + height * envelope * (0.62 * sin(x * 0.36 - time * 9) + 0.38 * sin(x * 0.21 + time * 5))
+                if x == 1 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+            }
+            return path
+        }
     }
 }
 
@@ -176,31 +183,48 @@ struct RecordButtonFace: View {
 }
 
 /// A studio microphone: a rounded head with grille slots, a cradle, a short stem and a flat base. Drawn on a
-/// 100 × 100 grid; `cut` is the colour behind it, which the slots show through.
+/// 100 × 100 grid; `cut` is the colour behind it, which the slots show through. Shapes, not a `Canvas`, like `InkLine`.
 struct StudioMic: View {
     var color: Color
     var cut: Color
 
     var body: some View {
-        Canvas { context, size in
-            let k = min(size.width, size.height) / 100
-            context.translateBy(x: (size.width - 100 * k) / 2, y: (size.height - 100 * k) / 2)
-            context.scaleBy(x: k, y: k)
-            context.fill(Path(roundedRect: CGRect(x: 29, y: 3, width: 42, height: 64), cornerRadius: 21), with: .color(color))
-            for y in [24.0, 34, 44] {
-                for x in [23.0, 61] {
-                    context.fill(Path(roundedRect: CGRect(x: x, y: y, width: 16, height: 4.5), cornerRadius: 2.25), with: .color(cut))
+        ZStack {
+            Part { grid in
+                grid = grid.union(Path(roundedRect: CGRect(x: 29, y: 3, width: 42, height: 64), cornerRadius: 21))
+                var cradle = Path()
+                cradle.move(to: CGPoint(x: 15, y: 43))
+                cradle.addLine(to: CGPoint(x: 15, y: 49))
+                cradle.addArc(center: CGPoint(x: 50, y: 49), radius: 35, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: true)
+                cradle.addLine(to: CGPoint(x: 85, y: 43))
+                grid = grid.union(cradle.strokedPath(StrokeStyle(lineWidth: 7.5, lineCap: .round)))
+                grid = grid.union(Path(CGRect(x: 46.25, y: 83, width: 7.5, height: 7)))
+                grid = grid.union(Path(roundedRect: CGRect(x: 34, y: 88.5, width: 32, height: 7.5), cornerRadius: 3.75))
+            }
+            .fill(color)
+            Part { grid in
+                for y in [24.0, 34, 44] {
+                    for x in [23.0, 61] {
+                        grid.addPath(Path(roundedRect: CGRect(x: x, y: y, width: 16, height: 4.5), cornerRadius: 2.25))
+                    }
                 }
             }
-            var cradle = Path()
-            cradle.move(to: CGPoint(x: 15, y: 43))
-            cradle.addLine(to: CGPoint(x: 15, y: 49))
-            cradle.addArc(center: CGPoint(x: 50, y: 49), radius: 35, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: true)
-            cradle.addLine(to: CGPoint(x: 85, y: 43))
-            context.stroke(cradle, with: .color(color), style: StrokeStyle(lineWidth: 7.5, lineCap: .round))
-            context.fill(Path(CGRect(x: 46.25, y: 83, width: 7.5, height: 7)), with: .color(color))
-            context.fill(Path(roundedRect: CGRect(x: 34, y: 88.5, width: 32, height: 7.5), cornerRadius: 3.75), with: .color(color))
+            .fill(cut)
         }
         .accessibilityHidden(true)
+    }
+
+    /// Fits a drawing on the grid into the space it gets.
+    private struct Part: Shape {
+        let draw: @Sendable (inout Path) -> Void
+
+        func path(in rect: CGRect) -> Path {
+            var grid = Path()
+            draw(&grid)
+            let k = min(rect.width, rect.height) / 100
+            return grid.applying(
+                CGAffineTransform(translationX: rect.midX - 50 * k, y: rect.midY - 50 * k).scaledBy(x: k, y: k)
+            )
+        }
     }
 }

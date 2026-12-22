@@ -29,6 +29,8 @@ final class Dictation {
     @ObservationIgnored private var failed: Recording?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var clock: Task<Void, Never>?
+    /// iOS silenced the microphone, so the text stops earlier than the speaker did.
+    @ObservationIgnored private var wasCutShort = false
 
     init(services: Services, recorder: any AudioRecorder) {
         self.services = services
@@ -65,6 +67,7 @@ final class Dictation {
         self.recording = recording
         phase = .starting
         seconds = 0
+        wasCutShort = false
         recorder.onInterruption = { [weak self] reason in self?.interrupted(because: reason) }
         work = Task { [self] in
             do {
@@ -143,6 +146,12 @@ final class Dictation {
             self.recording = nil
             phase = .idle
             onText(transcript)
+            if wasCutShort {
+                wasCutShort = false
+                problem = Problem(
+                    message: "iOS turned the microphone off. The text stops there.", isOffline: false, canRetry: false
+                )
+            }
         } catch {
             guard !Task.isCancelled else { return }
             self.recording = nil
@@ -159,6 +168,13 @@ final class Dictation {
         problem = Problem(message: "Recording stopped: \(reason).", isOffline: false, canRetry: false)
     }
 
+    /// No sound arrives any more: ends the recording as a tap would, so that what was said is kept.
+    private func silenced() {
+        guard phase == .recording else { return }
+        wasCutShort = true
+        stop()
+    }
+
     private func show(_ error: any Error, canRetry: Bool = false) {
         let reason = (error as? VendorError)?.reason ?? error as? TranscriptionError
         if reason == .noNetwork {
@@ -173,14 +189,21 @@ final class Dictation {
         problem = Problem(message: message, isOffline: false, canRetry: canRetry && reason != .noSpeech)
     }
 
-    /// Keeps the page recording, and follows the level.
+    /// Keeps the page recording, and follows the level. Stops when the recording has not grown for three seconds.
     private func tick() async {
         var count = 0
+        var length = recorder.seconds
+        var grew = ContinuousClock.now
         while !Task.isCancelled {
             if count % 10 == 0 { recorder.beat() }
             count += 1
             level = recorder.level
             seconds = Int(recorder.seconds)
+            if recorder.seconds != length {
+                length = recorder.seconds
+                grew = .now
+            }
+            if recorder.isSilenced || grew.duration(to: .now) > .seconds(3) { return silenced() }
             try? await Task.sleep(for: .milliseconds(100))
         }
     }

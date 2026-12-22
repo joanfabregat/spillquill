@@ -31,11 +31,14 @@ final class KeyboardViewController: UIInputViewController {
             height,
         ])
         host.didMove(toParent: self)
+        hasDictationKey = model.canDictate
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         model.refresh()
+        // iOS then leaves out its own microphone, next to the globe. It stays while ours cannot be used.
+        hasDictationKey = model.canDictate
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -65,8 +68,13 @@ final class KeyboardViewController: UIInputViewController {
 final class KeyboardModel {
     enum Panel: Equatable { case none, recents, help, engine }
 
-    static let rowHeight: CGFloat = 56
-    static let padding: CGFloat = 8
+    /// As low as a key can be and still be easy to hit.
+    static let rowHeight: CGFloat = 44
+    static let sidePadding: CGFloat = 8
+    static let topPadding: CGFloat = 4
+    /// The space between a panel and the row, and between a panel's title and its content.
+    static let gap: CGFloat = 6
+    static let panelHeader: CGFloat = 40
 
     var panel = Panel.none { didSet { keyboard?.resize(to: height) } }
     private(set) var dictation: Dictation
@@ -92,14 +100,16 @@ final class KeyboardModel {
     var recents: [Transcript] { Array(services.history.transcripts.prefix(4)) }
     /// The keyboard needs an online engine with a key. Parakeet works only in the app.
     var hasEngine: Bool { services.vendors.current != nil }
+    var canDictate: Bool { keyboard?.hasFullAccess == true && hasEngine }
 
     var height: CGFloat {
-        let row = Self.rowHeight + 2 * Self.padding
+        let row = Self.rowHeight + Self.topPadding
+        let panelTop = Self.panelHeader + 2 * Self.gap
         switch panel {
         case .none: return row
-        case .recents: return row + 46 + CGFloat(max(recents.count, 1)) * 50
-        case .help: return row + 46 + 3 * 44
-        case .engine: return row + 46 + 58 + 3 * 44
+        case .recents: return row + panelTop + CGFloat(max(recents.count, 1)) * 50
+        case .help: return row + panelTop + 3 * 44
+        case .engine: return row + panelTop + 58 + 3 * 44
         }
     }
 
