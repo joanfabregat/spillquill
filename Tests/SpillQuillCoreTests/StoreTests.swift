@@ -186,6 +186,31 @@ struct RecordingStoreTests {
         #expect(!FileManager.default.fileExists(atPath: recording.url.path))
     }
 
+    @Test func expiresOnlyTheChosenRecordings() throws {
+        let store = RecordingStore(directory: directory)
+        let chosen = try record(in: store)
+        let other = try record(in: store)
+        for recording in [chosen, other] {
+            store.keepForRetry(recording)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSinceNow: -3_700)], ofItemAtPath: recording.url.path
+            )
+        }
+        store.discardExpired(now: Date()) { $0.id == chosen.id }
+        #expect(store.pending == [other])
+    }
+
+    @Test func oldRecordingsGoHoweverRecentlyTried() throws {
+        let store = RecordingStore(directory: directory)
+        let old = try record(in: store, createdAt: Date(timeIntervalSinceNow: -90_000))
+        let young = try record(in: store, createdAt: Date(timeIntervalSinceNow: -80_000))
+        let kept = try record(in: store, createdAt: Date(timeIntervalSinceNow: -95_000))
+        for recording in [old, young, kept] { store.keepForRetry(recording) }
+        store.discard(olderThan: 86_400, now: Date()) { $0.id != kept.id }
+        #expect(store.pending == [young, kept])
+        #expect(!FileManager.default.fileExists(atPath: old.url.path))
+    }
+
     @Test func findsLeftovers() throws {
         let earlier = RecordingStore(directory: directory)
         let old = try record(in: earlier, createdAt: Date(timeIntervalSince1970: 1_000))
