@@ -12,6 +12,8 @@ protocol AudioRecorder: AnyObject {
     /// Loudness from 0 to 1.
     var level: Double { get }
     var seconds: Double { get }
+    /// iOS keeps the recording open but lets no sound through, for example while another app has the microphone.
+    var isSilenced: Bool { get }
     /// Recording ended without `stop()`, with the reason.
     var onInterruption: ((String) -> Void)? { get set }
     /// Throws when the microphone cannot be used. The file's extension decides about its format.
@@ -57,6 +59,7 @@ final class RecordingSink {
 final class NativeRecorder: AudioRecorder {
     var level: Double { sink?.level ?? 0 }
     var seconds: Double { sink?.seconds ?? 0 }
+    let isSilenced = false
     var onInterruption: ((String) -> Void)?
     private var engine: AVAudioEngine?
     private var sink: RecordingSink?
@@ -130,10 +133,13 @@ final class WebRecorder: NSObject, AudioRecorder {
     let view: WKWebView
     var level: Double { sink?.level ?? 0 }
     var seconds: Double { sink?.seconds ?? 0 }
+    private(set) var isSilenced = false
     var onInterruption: ((String) -> Void)?
 
     private static let host = "recorder.invalid"
     private var sink: RecordingSink?
+    /// The last recording being closed. The next one waits for it, or the clean-up would close the new one.
+    private var stopping: Task<Double, any Error>?
     private var loading: CheckedContinuation<Void, any Error>?
     private var isLoaded = false
 
@@ -153,18 +159,24 @@ final class WebRecorder: NSObject, AudioRecorder {
     }
 
     func start(writingTo url: URL) async throws {
+        while let stopping { _ = try? await stopping.value }
+        try Task.checkCancellation()
         let sink = try RecordingSink(url)
         sink.onFailure = { [weak self] in self?.interrupt("the recording could not be saved") }
         self.sink = sink
+        isSilenced = false
         do {
             try await load()
+            // Cancelled while the page was loading: nobody would turn the microphone off again.
+            try Task.checkCancellation()
             let problem = try await view.callAsyncJavaScript(
                 "return await begin(false, rate)", arguments: ["rate": sink.file.inputFormat.sampleRate],
                 contentWorld: .page
             )
             if let problem = problem as? String { throw RecorderProblem(problem) }
         } catch {
-            _ = try? await stop()
+            // After a cancel, the recorder may already belong to the next recording.
+            if self.sink === sink { _ = try? await stop() }
             throw error
         }
     }
@@ -181,11 +193,18 @@ final class WebRecorder: NSObject, AudioRecorder {
     func beat() { view.evaluateJavaScript("beat()") }
 
     func stop() async throws -> Double {
-        _ = try? await view.callAsyncJavaScript("await finish()", contentWorld: .page)
-        let sink = sink
-        self.sink = nil
-        try sink?.file.close()
-        return sink?.seconds ?? 0
+        if let stopping { return try await stopping.value }
+        let task = Task {
+            defer { stopping = nil }
+            _ = try? await view.callAsyncJavaScript("await finish()", contentWorld: .page)
+            let sink = sink
+            self.sink = nil
+            isSilenced = false
+            try sink?.file.close()
+            return sink?.seconds ?? 0
+        }
+        stopping = task
+        return try await task.value
     }
 
     fileprivate func receive(_ body: [String: Any]) {
@@ -195,6 +214,8 @@ final class WebRecorder: NSObject, AudioRecorder {
             sink?.write(data)
         case "ended":
             interrupt(body["reason"] as? String ?? "unknown")
+        case "silenced":
+            isSilenced = sink != nil
         default: break
         }
     }
@@ -266,8 +287,12 @@ final class WebRecorder: NSObject, AudioRecorder {
             tap.connect(context.destination);
             await context.resume();
             beat();
+            let quiet = 0;
             timer = setInterval(() => {
-                if (performance.now() - lastBeat > 3000) end('the keyboard stopped answering');
+                if (performance.now() - lastBeat > 3000) return end('the keyboard stopped answering');
+                const lost = context.state !== 'running' || (stream && stream.getTracks()[0].muted);
+                quiet = lost ? quiet + 1 : 0;
+                if (quiet === 3) send({ type: 'silenced' });
             }, 1000);
             return null;
         } catch (error) {

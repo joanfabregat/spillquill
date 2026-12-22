@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One row: the microphone on the ink line, on iOS's own keyboard gray, with a few keys around it. Panels open above the row.
+/// One low row: the microphone in the middle, on iOS's own keyboard gray, with a few keys around it. Panels open above the row.
 struct KeyboardView: View {
     let model: KeyboardModel
 
@@ -14,7 +14,8 @@ struct KeyboardView: View {
             }
             row.frame(height: KeyboardModel.rowHeight)
         }
-        .padding(KeyboardModel.padding)
+        .padding(.horizontal, KeyboardModel.sidePadding)
+        .padding(.top, KeyboardModel.topPadding)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .foregroundStyle(Color.primary)
     }
@@ -33,62 +34,75 @@ struct KeyboardView: View {
                 }
             }
         } else {
+            // Both sides take the same width, so the button stays in the middle.
             HStack(spacing: 4) {
-                if model.needsGlobe { Key(name: "Next keyboard", symbol: "globe") { model.nextKeyboard() } }
-                if dictation.isBusy {
-                    Key(name: "Cancel", symbol: "xmark") { dictation.cancel() }
-                } else {
-                    Key(name: "Recent texts", symbol: "clock.arrow.circlepath") { model.toggle(.recents) }
+                HStack(spacing: 4) {
+                    if model.needsGlobe { Key(name: "Next keyboard", symbol: "globe") { model.nextKeyboard() } }
+                    if dictation.isBusy {
+                        Key(name: "Cancel", symbol: "xmark") { dictation.cancel() }
+                    } else {
+                        Key(name: "Recent texts", symbol: "clock.arrow.circlepath") { model.toggle(.recents) }
+                    }
+                    if dictation.phase == .recording {
+                        RecordingTime(seconds: dictation.seconds)
+                        VoiceLine(dictation: dictation)
+                    }
                 }
-                if model.hasEngine || dictation.isBusy {
-                    Center(dictation: dictation)
+                .frame(maxWidth: isCentered ? .infinity : nil, alignment: .leading)
+                if isCentered {
+                    MicrophoneButton(dictation: dictation)
                 } else {
                     EngineOff(open: model.panel == .engine) { model.toggle(.engine) }
                 }
-                DeleteKey(model: model).opacity(dictation.isBusy ? 0.4 : 1).disabled(dictation.isBusy)
-                Key(name: "Return", symbol: "return") { model.newLine() }
-                    .opacity(dictation.isBusy ? 0.4 : 1).disabled(dictation.isBusy)
+                HStack(spacing: 4) {
+                    if dictation.phase == .recording { VoiceLine(dictation: dictation) }
+                    DeleteKey(model: model).opacity(dictation.isBusy ? 0.4 : 1).disabled(dictation.isBusy)
+                    Key(name: "Return", symbol: "return") { model.newLine() }
+                        .opacity(dictation.isBusy ? 0.4 : 1).disabled(dictation.isBusy)
+                }
+                .frame(maxWidth: isCentered ? .infinity : nil, alignment: .trailing)
             }
         }
+    }
+
+    /// The note in place of the microphone is wide, so it takes what the keys leave.
+    private var isCentered: Bool { model.hasEngine || model.dictation.isBusy }
+}
+
+private struct RecordingTime: View {
+    let seconds: Int
+
+    var body: some View {
+        Text(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))
+            .font(.footnote.weight(.semibold).monospacedDigit())
+            .foregroundStyle(Color.primary)
+            .fixedSize()
+            .padding(.trailing, 4)
+            .accessibilityLabel("Recording, \(seconds) seconds")
     }
 }
 
-/// The ink line, with the record button on it.
-private struct Center: View {
+/// Beside the button, only while recording.
+private struct VoiceLine: View {
     let dictation: Dictation
 
     var body: some View {
-        // At rest only the button shows. While recording, the timer has its own place, then the line moves.
-        // Both sides take the same width, so the button stays in the middle.
-        HStack(spacing: 6) {
-            if dictation.phase == .recording {
-                HStack(spacing: 8) {
-                    Text(Duration.seconds(dictation.seconds).formatted(.time(pattern: .minuteSecond)))
-                        .font(.footnote.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Color.primary)
-                        .fixedSize()
-                        .accessibilityLabel("Recording, \(dictation.seconds) seconds")
-                    InkLine(level: max(dictation.level, 0.15)).frame(height: 44)
-                }
-                .frame(maxWidth: .infinity)
-                button
-                InkLine(level: max(dictation.level, 0.15)).frame(height: 44).frame(maxWidth: .infinity)
-            } else {
-                button
-            }
-        }
-        .frame(maxWidth: .infinity)
+        InkLine(level: max(dictation.level, 0.15)).frame(height: 32)
     }
+}
 
-    private var button: some View {
-            Button(action: tap) {
-                RecordButtonFace(state: face, diameter: 42)
-                    .frame(width: 56, height: KeyboardModel.rowHeight)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .disabled(dictation.phase == .transcribing || dictation.phase == .starting)
-            .accessibilityLabel(label)
+private struct MicrophoneButton: View {
+    let dictation: Dictation
+
+    var body: some View {
+        Button(action: tap) {
+            RecordButtonFace(state: face, diameter: 38)
+                .frame(width: 56, height: KeyboardModel.rowHeight)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(dictation.phase == .transcribing || dictation.phase == .starting)
+        .accessibilityLabel(label)
     }
 
     private var face: RecordButtonFace.State {
@@ -172,7 +186,7 @@ private struct Pill: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Ink.background)
             .padding(.horizontal, 16)
-            .frame(height: 38)
+            .frame(height: 36)
             .background(Ink.honey, in: .capsule)
             .buttonStyle(.plain)
     }
@@ -295,7 +309,7 @@ private struct EngineOff: View {
             }
             .foregroundStyle(Color.secondary)
             .padding(.leading, 10).padding(.trailing, 14)
-            .frame(height: 40)
+            .frame(height: 36)
             .background(Color.secondary.opacity(open ? 0.3 : 0.18), in: .capsule)
             .frame(maxWidth: .infinity, minHeight: KeyboardModel.rowHeight)
             .contentShape(.rect)
