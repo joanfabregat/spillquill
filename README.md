@@ -56,7 +56,7 @@ The full text is in the [privacy policy](https://spillquill.joanfabregat.com/pri
 
 ## Build it yourself
 
-You need Swift 6.2 or later. These commands run the tests and build `build/SpillQuill.app`:
+You need Swift 6.2 or later. The dark icon also needs the full Xcode, not only the Command Line Tools. These commands run the tests and build `build/SpillQuill.app`:
 
 ```bash
 scripts/test.sh
