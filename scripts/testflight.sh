@@ -12,7 +12,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 : "${VERSION:?}" "${BUILD:?}" "${ASC_KEY:?}" "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}"
-BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw macos/Info.plist)"
+# Not with plutil, because this also runs on Linux.
+BUNDLE_ID="$(sed -n 's:.*<key>CFBundleIdentifier</key><string>\([^<]*\)</string>.*:\1:p' macos/Info.plist)"
+[[ -n "$BUNDLE_ID" ]] || { echo "No bundle ID in macos/Info.plist" >&2; exit 1; }
 API=https://api.appstoreconnect.apple.com/v1
 PLATFORM="${PLATFORM:-MAC_OS}"
 WHAT_TO_TEST="${WHAT_TO_TEST:-macos/WhatToTest.txt}"
