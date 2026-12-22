@@ -42,6 +42,12 @@ final class WatchModel {
     @ObservationIgnored private var recording: Recording?
     /// The recording behind `Problem.failed`.
     private var failed: Recording?
+    /// Recordings the engine refused. They are not sent again by themselves, and go an hour after the last try.
+    /// Saved, so that a refused one is not sent again after the app quit.
+    private var refused: Set<UUID>
+    private static let refusedKey = "refused"
+    /// How long a recording waits for a connection.
+    static let keepsWaitingFor: TimeInterval = 24 * 60 * 60
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private var isSendingWaiting = false
     @ObservationIgnored private let link = PhoneLink()
@@ -61,6 +67,8 @@ final class WatchModel {
             ($0, KeychainAPIKeyStore(service: "com.joanfabregat.spillquill", vendor: $0))
         })
         engine = defaults.string(forKey: Self.engineKey).flatMap(Vendor.init(rawValue:))
+        refused = Set((defaults.stringArray(forKey: Self.refusedKey) ?? []).compactMap(UUID.init(uuidString:)))
+        discardExpired()
         rebuild()
         link.onSetup = { [weak self] setup in self?.adopt(setup) }
         link.start()
@@ -73,8 +81,12 @@ final class WatchModel {
 
     var hasFailed: Bool { failed != nil }
 
-    /// Recordings that could not be written down yet, mostly for want of a connection.
-    var waiting: Int { recordings.pending.filter { $0.id != failed?.id }.count }
+    /// Recordings that wait for a connection, oldest first.
+    private var waitingRecordings: [Recording] {
+        recordings.pending.filter { $0.id != failed?.id && !refused.contains($0.id) }.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    var waiting: Int { waitingRecordings.count }
 
     // MARK: Dictating
 
@@ -126,21 +138,32 @@ final class WatchModel {
     func retry() {
         guard let failed else { return }
         self.failed = nil
+        setRefused(failed, false)
         problem = nil
         phase = .writing
         Task { await write(failed, showing: true) }
     }
 
     func discardFailed() {
-        if let failed { recordings.discard(failed) }
+        if let failed {
+            recordings.discard(failed)
+            setRefused(failed, false)
+        }
         failed = nil
         problem = nil
     }
 
+    /// Deletes every recording that waits for a connection.
+    func discardWaiting() {
+        guard !isSendingWaiting else { return }
+        waitingRecordings.forEach(recordings.discard)
+    }
+
     /// Writes down what waited, oldest first, until the connection fails again.
     func sendWaiting() {
+        discardExpired()
         guard !isSendingWaiting, isSetUp else { return }
-        let queue = recordings.pending.filter { $0.id != failed?.id }.sorted { $0.createdAt < $1.createdAt }
+        let queue = waitingRecordings
         guard !queue.isEmpty else { return }
         isSendingWaiting = true
         Task {
@@ -217,20 +240,45 @@ final class WatchModel {
         } catch {
             let reason = (error as? VendorError)?.reason ?? error as? TranscriptionError
             let offline = reason.map(ParakeetFallback.isConnectivityProblem) ?? false
+            // Without speech there is nothing to try again; a refused one is not sent again by itself.
+            if reason == .noSpeech {
+                recordings.discard(recording)
+            } else if !offline {
+                setRefused(recording, true)
+            }
             guard showing else { return !offline }
             phase = .idle
             WKInterfaceDevice.current().play(.failure)
             if offline {
                 problem = .offline
-            } else if reason == .noSpeech {
-                recordings.discard(recording)
-                problem = .failed(error.localizedDescription)
             } else {
-                failed = recording
+                if reason != .noSpeech { failed = recording }
                 problem = .failed(error.localizedDescription)
             }
             return false
         }
+    }
+
+    /// Deletes what was refused an hour ago, and what waited a day for a connection. The one on screen stays.
+    private func discardExpired() {
+        guard !isSendingWaiting else { return }
+        let now = Date()
+        recordings.discardExpired(now: now) { [refused, failed] in refused.contains($0.id) && $0.id != failed?.id }
+        recordings.discard(olderThan: Self.keepsWaitingFor, now: now) { [failed] in $0.id != failed?.id }
+        let pending = Set(recordings.pending.map(\.id))
+        if !refused.isSubset(of: pending) {
+            refused.formIntersection(pending)
+            saveRefused()
+        }
+    }
+
+    private func setRefused(_ recording: Recording, _ isRefused: Bool) {
+        if isRefused { refused.insert(recording.id) } else { refused.remove(recording.id) }
+        saveRefused()
+    }
+
+    private func saveRefused() {
+        defaults.set(refused.map(\.uuidString), forKey: Self.refusedKey)
     }
 
     // MARK: Setup from the iPhone

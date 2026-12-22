@@ -45,9 +45,10 @@ public final class RecordingStore {
         pending.removeAll { $0.id == recording.id }
     }
 
-    /// Deletes the audio that nobody retried in time. Not to be called during a retry.
-    public func discardExpired(now: Date) {
-        for recording in pending {
+    /// Deletes the audio that nobody retried in time, among the recordings `include` accepts. Not to be called
+    /// during a retry.
+    public func discardExpired(now: Date, where include: (Recording) -> Bool = { _ in true }) {
+        for recording in pending where include(recording) {
             let attributes = try? FileManager.default.attributesOfItem(atPath: recording.url.path)
             let lastUse = attributes?[.modificationDate] as? Date ?? recording.createdAt
             if now.timeIntervalSince(lastUse) >= Self.keepsFailedFor { discard(recording) }
@@ -55,6 +56,14 @@ public final class RecordingStore {
     }
 
     public func discardExpired() { discardExpired(now: Date()) }
+
+    /// Deletes the recordings made more than `age` ago, however recently they were retried, among those `include`
+    /// accepts.
+    public func discard(olderThan age: TimeInterval, now: Date, where include: (Recording) -> Bool = { _ in true }) {
+        for recording in pending where include(recording) && now.timeIntervalSince(recording.createdAt) >= age {
+            discard(recording)
+        }
+    }
 
     private static func leftovers(in directory: URL) -> [Recording] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []

@@ -44,6 +44,7 @@ struct WatchRoot: View {
 /// The honey button, what waits, and the last texts below it.
 struct HomeScreen: View {
     let model: WatchModel
+    @State private var asksAboutWaiting = false
 
     var body: some View {
         NavigationStack {
@@ -55,7 +56,7 @@ struct HomeScreen: View {
                         .padding(.top, 4)
                     Text("Tap to dictate").font(.footnote).foregroundStyle(Ink.secondary)
                     if model.waiting > 0 {
-                        Button { model.sendWaiting() } label: {
+                        Button { asksAboutWaiting = true } label: {
                             HStack(spacing: 6) {
                                 Circle().fill(Ink.honey).frame(width: 6, height: 6)
                                 Text("\(model.waiting) waiting for a connection").font(.caption2)
@@ -66,6 +67,17 @@ struct HomeScreen: View {
                         }
                         .buttonStyle(.plain)
                         .padding(.top, 2)
+                        .confirmationDialog(
+                            model.waiting == 1 ? "1 recording waits" : "\(model.waiting) recordings wait",
+                            isPresented: $asksAboutWaiting, titleVisibility: .visible
+                        ) {
+                            Button("Try now") { model.sendWaiting() }
+                            Button("Discard", role: .destructive) { model.discardWaiting() }
+                        } message: {
+                            Text(model.waiting == 1
+                                ? "It’s written down when the Watch is online again, and deleted a day after you recorded it."
+                                : "They’re written down when the Watch is online again, and deleted a day after you recorded them.")
+                        }
                     }
                     ForEach(model.history.transcripts) { transcript in
                         NavigationLink {
@@ -237,7 +249,7 @@ struct ProblemScreen: View {
     private var message: String {
         switch problem {
         case .notSetUp: "Choose an online engine and add its key in the SpillQuill app. The Watch picks it up from there."
-        case .offline: "Your recording is kept. It’s written down when the Watch is online again."
+        case .offline: "Your recording is kept for a day. It’s written down when the Watch is online again."
         case .microphone: "Allow SpillQuill to use the microphone in the Watch’s Settings, Privacy & Security, Microphone."
         case .failed(let reason): reason
         }
