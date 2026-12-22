@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// One low row: the microphone in the middle, on iOS's own keyboard gray, with a few keys around it. Panels open above the row.
+/// One low row: the microphone in the middle, on iOS's own keyboard gray, with a few keys around it. Panels open above
+/// the row, and the letters below it.
 struct KeyboardView: View {
     let model: KeyboardModel
 
@@ -8,13 +9,18 @@ struct KeyboardView: View {
         VStack(spacing: 6) {
             switch model.panel {
             case .none: EmptyView()
-            case .recents: RecentsPanel(model: model)
-            case .help: HelpPanel(model: model)
-            case .engine: EnginePanel(model: model)
+            case .recents: RecentsPanel(model: model).padding(.horizontal, KeyboardModel.sidePadding)
+            case .help: HelpPanel(model: model).padding(.horizontal, KeyboardModel.sidePadding)
+            case .engine: EnginePanel(model: model).padding(.horizontal, KeyboardModel.sidePadding)
             }
-            row.frame(height: KeyboardModel.rowHeight)
+            VStack(spacing: 0) {
+                row.frame(height: KeyboardModel.rowHeight).padding(.horizontal, KeyboardModel.sidePadding)
+                if model.showsLetters {
+                    LetterKeys(typing: model.typing, metrics: model.metrics, isEnabled: !model.dictation.isBusy)
+                        .frame(height: model.metrics.height)
+                }
+            }
         }
-        .padding(.horizontal, KeyboardModel.sidePadding)
         .padding(.top, KeyboardModel.topPadding)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .foregroundStyle(Color.primary)
@@ -23,8 +29,13 @@ struct KeyboardView: View {
     @ViewBuilder private var row: some View {
         let dictation = model.dictation
         if !model.hasFullAccess {
-            Notice(symbol: "lock", text: "Dictation needs Full Access") {
-                Pill(title: model.panel == .help ? "Close" : "Show me how") { model.toggle(.help) }
+            // The letters work without it.
+            HStack(spacing: 4) {
+                if model.needsGlobe { Key(name: "Next keyboard", symbol: "globe") { model.nextKeyboard() } }
+                if model.letterMode == .button { LettersButton(model: model) }
+                Notice(symbol: "lock", text: "Dictation needs Full Access") {
+                    Pill(title: model.panel == .help ? "Close" : "Show me how") { model.toggle(.help) }
+                }
             }
         } else if let problem = dictation.problem {
             Notice(symbol: problem.isOffline ? "wifi.slash" : "exclamationmark.circle", text: problem.message) {
@@ -42,6 +53,7 @@ struct KeyboardView: View {
                         Key(name: "Cancel", symbol: "xmark") { dictation.cancel() }
                     } else {
                         Key(name: "Recent texts", symbol: "clock.arrow.circlepath") { model.toggle(.recents) }
+                        if model.letterMode == .button { LettersButton(model: model) }
                     }
                     if dictation.phase == .recording {
                         RecordingTime(seconds: dictation.seconds)
@@ -56,9 +68,12 @@ struct KeyboardView: View {
                 }
                 HStack(spacing: 4) {
                     if dictation.phase == .recording { VoiceLine(dictation: dictation) }
-                    DeleteKey(model: model).opacity(dictation.isBusy ? 0.4 : 1).disabled(dictation.isBusy)
-                    Key(name: "Return", symbol: "return") { model.newLine() }
-                        .opacity(dictation.isBusy ? 0.4 : 1).disabled(dictation.isBusy)
+                    // The letters have their own.
+                    if !model.showsLetters {
+                        DeleteKey(model: model).opacity(dictation.isBusy ? 0.4 : 1).disabled(dictation.isBusy)
+                        Key(name: "Return", symbol: "return") { model.newLine() }
+                            .opacity(dictation.isBusy ? 0.4 : 1).disabled(dictation.isBusy)
+                    }
                 }
                 .frame(maxWidth: isCentered ? .infinity : nil, alignment: .trailing)
             }
@@ -67,6 +82,26 @@ struct KeyboardView: View {
 
     /// The note in place of the microphone is wide, so it takes what the keys leave.
     private var isCentered: Bool { model.hasEngine || model.dictation.isBusy }
+}
+
+/// Shows and hides the letters.
+private struct LettersButton: View {
+    let model: KeyboardModel
+
+    var body: some View {
+        let isOpen = model.showsLetters
+        Button { model.toggleLetters() } label: {
+            Image(systemName: "keyboard")
+                .font(.system(size: 20, weight: .regular))
+                .foregroundStyle(isOpen ? Color(uiColor: .systemBackground) : Color.primary)
+                .frame(width: 44, height: 34)
+                .background(isOpen ? Color.primary : .clear, in: .rect(cornerRadius: 10))
+                .frame(height: KeyboardModel.rowHeight)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isOpen ? "Hide letters" : "Show letters")
+    }
 }
 
 private struct RecordingTime: View {

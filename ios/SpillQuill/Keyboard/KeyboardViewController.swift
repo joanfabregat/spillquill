@@ -45,11 +45,33 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         model.dictation.cancel()
         model.panel = .none
+        model.closeLetters()
     }
 
-    /// Grows upward for a panel, and back to one row when it closes.
-    func resize(to value: CGFloat) {
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        // The iPad's floating keyboard is as narrow as an iPhone's.
+        let metrics: LetterMetrics = isPad && view.bounds.width > 500 ? .pad
+            : traitCollection.verticalSizeClass == .compact ? .landscape : .portrait
+        // Only a change, or each layout would ask for another.
+        if model.metrics != metrics { model.metrics = metrics }
+    }
+
+    override func textDidChange(_ textInput: (any UITextInput)?) {
+        super.textDidChange(textInput)
+        model.typing.contextChanged()
+    }
+
+    override func selectionDidChange(_ textInput: (any UITextInput)?) {
+        super.selectionDidChange(textInput)
+        model.typing.contextChanged()
+    }
+
+    /// Grows upward for the letters or a panel, and back to one row when they close.
+    func resize(to value: CGFloat, animated: Bool = true) {
         guard let height, height.constant != value else { return }
+        guard animated else { return height.constant = value }
         UIView.animate(withDuration: 0.25, delay: 0, options: .curveEaseInOut) {
             height.constant = value
             self.view.superview?.layoutIfNeeded()
@@ -80,11 +102,20 @@ final class KeyboardModel {
     private(set) var dictation: Dictation
     private(set) var services: Services
     private(set) var hasFullAccess = true
+    private(set) var letterMode = LetterMode.button
+    /// Opened with the button. It closes with the keyboard.
+    private var opensLetters = false
+    let typing: LetterTyping
+    /// Follows the size of the screen, not an action, so nothing moves.
+    var metrics = LetterMetrics.portrait {
+        didSet { keyboard?.resize(to: height, animated: false) }
+    }
     @ObservationIgnored let recorder: any AudioRecorder
     @ObservationIgnored private weak var keyboard: KeyboardViewController?
 
     init(keyboard: KeyboardViewController) {
         self.keyboard = keyboard
+        typing = LetterTyping { [weak keyboard] in keyboard?.textDocumentProxy }
         #if targetEnvironment(simulator)
         recorder = NativeRecorder()
         #else
@@ -102,11 +133,14 @@ final class KeyboardModel {
     var hasEngine: Bool { services.vendors.current != nil }
     var canDictate: Bool { keyboard?.hasFullAccess == true && hasEngine }
 
+    /// A panel takes the place of the letters while it is open.
+    var showsLetters: Bool { panel == .none && (letterMode == .always || letterMode == .button && opensLetters) }
+
     var height: CGFloat {
         let row = Self.rowHeight + Self.topPadding
         let panelTop = Self.panelHeader + 2 * Self.gap
         switch panel {
-        case .none: return row
+        case .none: return row + (showsLetters ? metrics.height : 0)
         case .recents: return row + panelTop + CGFloat(max(recents.count, 1)) * 50
         case .help: return row + panelTop + 3 * 44
         case .engine: return row + panelTop + 58 + 3 * 44
@@ -116,6 +150,10 @@ final class KeyboardModel {
     /// The app may have changed the settings or added texts since the keyboard was last open.
     func refresh() {
         hasFullAccess = keyboard?.hasFullAccess ?? false
+        letterMode = .saved(in: services.defaults)
+        typing.layout = .saved(in: services.defaults)
+        typing.begin()
+        keyboard?.resize(to: height, animated: false)
         guard !dictation.isBusy else { return }
         services = Services()
         dictation = Dictation(services: services, recorder: recorder)
@@ -123,6 +161,16 @@ final class KeyboardModel {
     }
 
     func toggle(_ panel: Panel) { self.panel = self.panel == panel ? .none : panel }
+
+    func toggleLetters() {
+        opensLetters = panel == .none ? !opensLetters : true
+        panel = .none
+    }
+
+    func closeLetters() {
+        opensLetters = false
+        keyboard?.resize(to: height, animated: false)
+    }
 
     func insertAgain(_ transcript: Transcript) {
         keyboard?.insert(transcript.text)
