@@ -1,6 +1,6 @@
 Thank you for trying SpillQuill on iPhone, iPad and Apple Watch.
 
-In the app, tap the microphone, speak, and tap again: the text is ready to copy. To dictate in other apps, add the SpillQuill keyboard in Settings, then General, Keyboard, Keyboards, and allow Full Access. The keyboard needs an online engine with your own API key; Parakeet, which runs on the device, works in the app only.
+In the app, tap the microphone, speak, and tap again: the text is ready to copy. To dictate in other apps, add the SpillQuill keyboard in Settings, then General, Keyboard, Keyboards, and allow Full Access. The keyboard needs an online engine with your own API key; Parakeet, which runs on the device, works in the app only. The keyboard also has letters, for example to correct a word: tap its keyboard button, and hold a letter for its accents.
 
 On the Apple Watch, open SpillQuill once the iPhone app has an online engine: it hands the Watch the key and your settings.
 

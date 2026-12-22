@@ -47,7 +47,7 @@ These were proposed and not objected to. Follow them unless the owner says other
 - AI rewriting or filler-word removal
 - Translation: text stays in the language spoken
 - History sync between devices
-- A full typing keyboard on iOS
+- Autocorrection, suggestions, swipe typing and emoji in the iOS keyboard
 - On-device transcription: useful later for sensitive content, but not now
 - Reading the screen or the surrounding text
 
@@ -82,7 +82,7 @@ Pressing Escape to cancel a recording is a suggested addition.
 
 Milestone 2 decides which method ships, or whether both do.
 
-The **keyboard** has a mic button, the latest five transcripts (tap to insert), space, delete, return, and a switch-keyboard key when iOS asks for one. It has no letter keys.
+The **keyboard** has a mic button, the latest five transcripts (tap to insert), space, delete, return, and a switch-keyboard key when iOS asks for one. Letters open below it with a button: AZERTY or QWERTY, with accents on a long press and no autocorrection.
 
 The **main app** has the history, the fallback microphone session, and settings for the API key, vocabulary and languages. It also asks for microphone permission and guides the user through enabling the keyboard and Full Access.
 

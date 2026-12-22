@@ -676,20 +676,65 @@ struct SyncView: View {
     }
 }
 
-/// The steps that only Settings can do. The keyboard cannot open the app or Settings, so it sends people here.
+/// The letters, and the steps that only Settings can do. The keyboard cannot open the app or Settings, so it sends
+/// people here.
 struct KeyboardSetupView: View {
+    let defaults: UserDefaults
+    @State private var letters: LetterMode
+    @State private var layout: LetterLayout
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        _letters = State(initialValue: .saved(in: defaults))
+        _layout = State(initialValue: .saved(in: defaults))
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("iOS asks you to do this part in Settings.")
-                .font(.body).foregroundStyle(Ink.secondary)
-            KeyboardSteps()
-            Explanation(symbol: "lock", text: "Full Access lets the keyboard send your voice to the service you chose. SpillQuill never sends or stores what you type.")
-            Spacer()
-            PrimaryButton(title: "Open Settings") { openSettings() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(spacing: 0) {
+                    choice("Letters", selection: $letters, name: \.name)
+                    if letters != .off {
+                        Ink.line.frame(height: 1).padding(.leading, 16)
+                        choice("Layout", selection: $layout, name: \.name)
+                    }
+                }
+                .background(Ink.card, in: .rect(cornerRadius: 16))
+                Text("Type in the SpillQuill keyboard too, for example to correct a word. Hold a letter for its accents, and the space bar to move the cursor.")
+                    .font(.subheadline).foregroundStyle(Ink.secondary)
+                Text("Set up").font(.title3.weight(.semibold)).foregroundStyle(Ink.text).padding(.top, 8)
+                Text("iOS asks you to do this part in Settings.")
+                    .font(.body).foregroundStyle(Ink.secondary)
+                KeyboardSteps()
+                Explanation(symbol: "lock", text: "Full Access lets the keyboard send your voice to the service you chose. SpillQuill never sends or stores what you type.")
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
         }
-        .padding(.horizontal, 20).padding(.bottom, 24)
+        .safeAreaInset(edge: .bottom) {
+            PrimaryButton(title: "Open Settings") { openSettings() }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                .background(Ink.background)
+        }
         .background(Ink.background)
         .navigationTitle("Keyboard")
+        .onChange(of: letters) { defaults.set(letters.rawValue, forKey: LetterMode.key) }
+        .onChange(of: layout) { defaults.set(layout.rawValue, forKey: LetterLayout.key) }
+    }
+
+    private func choice<Value: Hashable & CaseIterable>(
+        _ title: String, selection: Binding<Value>, name: KeyPath<Value, String>
+    ) -> some View where Value.AllCases: RandomAccessCollection {
+        HStack {
+            Text(title).foregroundStyle(Ink.text)
+            Spacer()
+            Picker(title, selection: selection) {
+                ForEach(Value.allCases, id: \.self) { Text($0[keyPath: name]).tag($0) }
+            }
+            .labelsHidden()
+            .tint(Ink.secondary)
+        }
+        .padding(.leading, 16).padding(.trailing, 6)
+        .frame(minHeight: 50)
     }
 }
 
