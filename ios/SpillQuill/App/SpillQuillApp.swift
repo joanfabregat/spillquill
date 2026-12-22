@@ -30,6 +30,8 @@ final class AppModel {
     private(set) var dictation: Dictation
     private(set) var sync: SettingsSync
     private(set) var cloud: ICloudStore
+    /// Whether keys sync through iCloud Keychain.
+    private(set) var keySync: KeySync
     var path: [Route] = []
     var isRecording = false
     /// The transcript that the next dictation is added to, when Add more started it.
@@ -51,7 +53,9 @@ final class AppModel {
         dictation = Dictation(services: services, recorder: recorder)
         let cloud = ICloudStore(defaults: services.defaults)
         self.cloud = cloud
-        sync = SettingsSync(settings: services.settings, cloud: cloud, defaults: services.defaults)
+        let sync = SettingsSync(settings: services.settings, cloud: cloud, defaults: services.defaults)
+        self.sync = sync
+        keySync = Self.keySync(services: services, cloud: cloud, sync: sync)
         isSettingUp = !services.defaults.bool(forKey: "setUp")
         connect()
         watch = WatchLink { [unowned self] in self.services }
@@ -68,6 +72,7 @@ final class AppModel {
         dictation = Dictation(services: services, recorder: recorder)
         cloud = ICloudStore(defaults: services.defaults)
         sync = SettingsSync(settings: services.settings, cloud: cloud, defaults: services.defaults)
+        keySync = Self.keySync(services: services, cloud: cloud, sync: sync)
         connect()
         // A key removed in the Watch's absence, for example.
         watch?.send()
@@ -76,6 +81,8 @@ final class AppModel {
     func finishSetup() {
         services.defaults.set(true, forKey: "setUp")
         isSettingUp = false
+        sync.start()
+        keySync.start()
     }
 
     func record(addingTo transcript: Transcript? = nil) {
@@ -130,8 +137,25 @@ final class AppModel {
         try? services.history.remove(id)
     }
 
+    private static func keySync(services: Services, cloud: ICloudStore, sync: SettingsSync) -> KeySync {
+        KeySync(
+            stores: services.keyStores, settings: services.settings, engines: cloud, defaults: services.defaults,
+            settingsSyncIsOn: { [weak sync] in sync?.isOn ?? false }
+        )
+    }
+
     private func connect() {
-        sync.start()
+        if isSettingUp {
+            // A new device first offers what is in iCloud, so nothing is merged before the user chooses.
+            sync.hold()
+            sync.fetch()
+        } else {
+            sync.start()
+            keySync.start()
+        }
+        services.onKeyChange = { [weak self] vendor, saved in
+            if saved { self?.keySync.saved(vendor) } else { self?.keySync.removed(vendor) }
+        }
         dictation.onText = { [weak self] transcript in
             guard let self else { return }
             isRecording = false
@@ -159,8 +183,9 @@ final class AppModel {
 /// never receive anything.
 @MainActor
 @Observable
-final class ICloudStore: CloudStoring {
+final class ICloudStore: CloudStoring, KeyEngineStoring {
     private static let key = "settings"
+    private static let enginesKey = "keyEngines"
     private static let lastSyncKey = "lastCloudSync"
 
     /// When this device last handed settings to iCloud, got some from it, or checked it. iOS does not say when it
@@ -198,6 +223,13 @@ final class ICloudStore: CloudStoring {
 
     func refresh() {
         if store.synchronize() { synced() }
+    }
+
+    func readKeyEngines() -> [String: String] { store.dictionary(forKey: Self.enginesKey) as? [String: String] ?? [:] }
+
+    func writeKeyEngines(_ engines: [String: String]) {
+        store.set(engines, forKey: Self.enginesKey)
+        synced()
     }
 
     /// False when this device is not signed in to iCloud, so nothing can sync.

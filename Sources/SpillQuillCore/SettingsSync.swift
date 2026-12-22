@@ -28,7 +28,7 @@ public final class SettingsSync {
         case needsUpdate
     }
 
-    private static let isOnKey = "syncsSettings"
+    nonisolated static let isOnKey = "syncsSettings"
     private static let stateKey = "syncState"
 
     public private(set) var isOn: Bool
@@ -40,6 +40,8 @@ public final class SettingsSync {
     private let now: () -> Date
     private var state: SyncState?
     private var isApplying = false
+    /// True while a new device has not chosen yet whether to take what is in iCloud.
+    private var isHeld = false
 
     public init(
         settings: AppSettings, cloud: any CloudStoring, defaults: UserDefaults = .standard,
@@ -57,6 +59,7 @@ public final class SettingsSync {
     }
 
     public func start() {
+        isHeld = false
         guard isOn else { return }
         cloud.refresh()
         record()
@@ -87,14 +90,37 @@ public final class SettingsSync {
         defaults.removeObject(forKey: Self.stateKey)
     }
 
+    /// What iCloud holds, for a new device to offer.
+    public struct Summary: Equatable, Sendable {
+        public let words: Int
+        public let replacements: Int
+        public let languages: [String]
+    }
+
+    /// Nil when iCloud has nothing yet, or settings from a newer app that this one cannot read.
+    public func cloudSummary() -> Summary? {
+        guard let data = cloud.read(), let state = try? JSONDecoder().decode(SyncState.self, from: data) else { return nil }
+        let summary = Summary(
+            words: state.vocabulary.items.count, replacements: state.replacements.items.count,
+            languages: state.languages.items
+        )
+        return summary.words + summary.replacements + summary.languages.count == 0 ? nil : summary
+    }
+
+    /// Nothing is merged until `start`, so that a new device can first offer what is in iCloud.
+    public func hold() { isHeld = true }
+
+    /// Asks for what iCloud has without merging it, as the first setup does before the user chooses.
+    public func fetch() { cloud.refresh() }
+
     private func settingsChanged() {
-        guard isOn, !isApplying else { return }
+        guard isOn, !isHeld, !isApplying else { return }
         record()
         exchange()
     }
 
     private func received(_ event: CloudEvent) {
-        guard isOn else { return }
+        guard isOn, !isHeld else { return }
         switch event {
         case .changed: exchange()
         case .full: problem = .full

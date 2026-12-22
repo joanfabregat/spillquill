@@ -4,10 +4,12 @@ import SwiftUI
 /// The first launch: an engine (an online one with its key, or Parakeet), the microphone, the keyboard, and a place
 /// to try it. With Parakeet alone the keyboard step is left for later: the keyboard needs an online engine.
 struct SetupView: View {
-    enum Step: Int { case welcome, service, microphone, keyboard, tryIt, keyboardLater }
+    enum Step { case welcome, restore, service, microphone, keyboard, tryIt, keyboardLater }
 
     let model: AppModel
     @State private var step = Step.welcome
+    /// The steps that led here, for Back: restoring from iCloud skips the engine.
+    @State private var visited: [Step] = []
     @State private var vendor = Vendor.microsoft
     @State private var form: KeyForm?
     @State private var trial = ""
@@ -17,7 +19,7 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if step != .welcome, step != .tryIt {
-                    Button { go(step == .keyboardLater ? .microphone : Step(rawValue: step.rawValue - 1) ?? .welcome) } label: {
+                    Button { step = visited.popLast() ?? .welcome } label: {
                         Image(systemName: "chevron.left").font(.system(size: 20, weight: .medium))
                             .foregroundStyle(Ink.text).frame(width: 44, height: 44)
                     }
@@ -42,6 +44,7 @@ struct SetupView: View {
     @ViewBuilder private var content: some View {
         switch step {
         case .welcome: welcome
+        case .restore: restore
         case .service: service
         case .microphone: microphone
         case .keyboard: keyboard
@@ -50,19 +53,125 @@ struct SetupView: View {
         }
     }
 
+    /// The logo, the words and the button stay together as one block in the middle of the screen, on iPhone and iPad.
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Spacer(minLength: 20)
             ZStack {
                 InkLine(level: 0.7, lineWidth: 2.6).frame(height: 120)
                 Bottle().frame(width: 150, height: 200).offset(y: -Bottle.markDrop * 200).padding(.horizontal, 12).background(Ink.background)
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 20)
-            Spacer()
             title("Say it. SpillQuill writes it.", "A keyboard that turns your voice into text, in any app.", size: 38)
-            Spacer()
-            PrimaryButton(title: "Get started") { go(.service) }.padding(.horizontal, 22).padding(.bottom, 24)
+                .padding(.top, 28)
+            PrimaryButton(title: "Get started") { go(hasCloudSettings ? .restore : .service) }.padding(.horizontal, 22).padding(.top, 32)
+            Spacer(minLength: 24)
         }
+        // Make up for the 44-point bar above, so the block sits in the middle of the screen, not of what is left.
+        .padding(.bottom, 44)
+    }
+
+    /// iCloud has settings from another device, or keys on their way.
+    private var hasCloudSettings: Bool {
+        model.sync.isOn && (model.sync.cloudSummary() != nil || !model.keySync.enginesInCloud().isEmpty)
+    }
+
+    /// Settings from the user's other devices, offered before anything is merged.
+    private var restore: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer(minLength: 20)
+            Image(systemName: "icloud.and.arrow.down").font(.system(size: 44)).foregroundStyle(Ink.background)
+                .frame(width: 110, height: 110).background(Ink.honey, in: .circle)
+                .accessibilityHidden(true)
+                .frame(maxWidth: .infinity)
+            title("Welcome back", "Your SpillQuill settings are in iCloud. Restore them, or start from scratch.")
+                .padding(.top, 24)
+            // Keys can arrive while this is on screen.
+            TimelineView(.periodic(from: .now, by: 2)) { _ in found }
+            VStack(spacing: 4) {
+                PrimaryButton(title: "Restore and continue") { restoreFromCloud() }
+                SecondaryButton(title: "Start fresh") { startFresh() }
+            }
+            .padding(.horizontal, 22).padding(.top, 24)
+            Spacer(minLength: 24)
+        }
+        .padding(.bottom, 44)
+    }
+
+    private var found: some View {
+        let summary = model.sync.cloudSummary()
+        let expected = model.keySync.enginesInCloud()
+        let arrived = model.keySync.arrived()
+        let languages = (summary?.languages ?? []).map { Locale.current.localizedString(forIdentifier: $0) ?? $0 }
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 0) {
+                foundRow("character.book.closed", "Personal Dictionary", count(summary?.words ?? 0, "word"))
+                Divider().overlay(Ink.rest)
+                foundRow("arrow.left.arrow.right", "Replacements", "\(summary?.replacements ?? 0)")
+                Divider().overlay(Ink.rest)
+                foundRow("globe", "Languages", languages.isEmpty ? "None" : languages.joined(separator: ", "))
+                if !expected.isEmpty || !arrived.isEmpty {
+                    Divider().overlay(Ink.rest)
+                    HStack(spacing: 12) {
+                        Image(systemName: "key").foregroundStyle(Ink.honey).frame(width: 24).accessibilityHidden(true)
+                        Text("Keys").foregroundStyle(Ink.text)
+                        Spacer()
+                        if arrived.isEmpty {
+                            ProgressView().tint(Ink.secondary)
+                            Text("On their way…").foregroundStyle(Ink.secondary)
+                        } else {
+                            Text(arrived.map(\.name).joined(separator: ", ")).foregroundStyle(Ink.secondary)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                    .padding(.vertical, 12)
+                }
+            }
+            .padding(.horizontal, 16)
+            .background(Ink.card, in: .rect(cornerRadius: 16))
+            if !arrived.isEmpty {
+                Explanation(symbol: "lock", text: "Keys come through iCloud Keychain, which encrypts them end to end.")
+            } else if !expected.isEmpty {
+                Explanation(symbol: "clock", text: "iCloud Keychain can take a minute on a new \(Ink.device). If the keys don’t arrive, you’ll add one next.")
+            }
+        }
+        .padding(.horizontal, 22).padding(.top, 8)
+    }
+
+    private func foundRow(_ symbol: String, _ name: String, _ value: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).foregroundStyle(Ink.honey).frame(width: 24).accessibilityHidden(true)
+            Text(name).foregroundStyle(Ink.text)
+            Spacer()
+            Text(value).foregroundStyle(Ink.secondary).multilineTextAlignment(.trailing)
+        }
+        .padding(.vertical, 12)
+    }
+
+    private func count(_ number: Int, _ noun: String) -> String { "\(number) \(noun)\(number == 1 ? "" : "s")" }
+
+    /// Takes the settings and keys. With a key already here, the engine step is skipped.
+    private func restoreFromCloud() {
+        model.sync.start()
+        model.keySync.turnOn()
+        model.keySync.adoptEndpoint()
+        model.services.reloadKeys()
+        let vendors = model.services.vendors
+        if let engine = vendors.current ?? Vendor.byAccuracy(Vendor.online).first(where: vendors.ready.contains) {
+            vendors.select(engine)
+            vendor = engine
+            go(.microphone)
+        } else {
+            go(.service)
+        }
+    }
+
+    /// Nothing from iCloud: not the settings, and not the keys, which stay in iCloud Keychain for the other devices.
+    private func startFresh() {
+        model.sync.turnOff()
+        model.keySync.turnOff(keepingKeys: false)
+        model.services.reloadKeys()
+        go(.service)
     }
 
     private var service: some View {
@@ -249,5 +358,8 @@ struct SetupView: View {
         form = option == .parakeet ? nil : KeyForm(services: model.services, vendor: option)
     }
 
-    private func go(_ next: Step) { step = next }
+    private func go(_ next: Step) {
+        visited.append(step)
+        step = next
+    }
 }

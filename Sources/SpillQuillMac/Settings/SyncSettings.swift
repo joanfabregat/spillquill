@@ -3,17 +3,29 @@ import SpillQuillCore
 
 struct SyncSettings: View {
     let sync: SettingsSync
+    let keySync: KeySync?
 
     var body: some View {
         Toggle(isOn: isOn) {
             IconLabel(
                 "Sync with iCloud", symbol: "icloud.fill", color: .blue,
-                note: "Keeps your personal dictionary, replacements and languages the same on every Mac that uses "
-                    + "your Apple Account. API keys stay on this Mac."
+                note: "Keeps your personal dictionary, replacements and languages the same on your Macs, iPhone "
+                    + "and iPad. "
+                    + (keySync?.isAvailable == true ? "" : "API keys stay on this Mac.")
             )
         }
         ErrorText(message: Self.message(for: sync.problem))
         if sync.isOn {
+            if let keySync, keySync.isAvailable {
+                Toggle(isOn: Binding(get: { keySync.isOn }, set: { $0 ? keySync.turnOn() : keySync.turnOff() })) {
+                    IconLabel(
+                        "Include API keys", symbol: "key.fill", color: .gray,
+                        note: "Through iCloud Keychain, which encrypts them end to end: Apple can’t read them. They reach "
+                            + "your devices that have iCloud Keychain on."
+                    )
+                }
+                .padding(.leading, 28)
+            }
             LabeledContent {
                 Button("Sync Now", action: sync.syncNow)
             } label: {
@@ -31,6 +43,9 @@ struct SyncSettings: View {
     }
 
     private var isOn: Binding<Bool> {
-        Binding(get: { sync.isOn }, set: { $0 ? sync.turnOn() : sync.turnOff() })
+        Binding(get: { sync.isOn }, set: {
+            $0 ? sync.turnOn() : sync.turnOff()
+            keySync?.settingsSyncChanged()
+        })
     }
 }

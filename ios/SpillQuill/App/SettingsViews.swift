@@ -74,6 +74,9 @@ struct PrivacyView: View {
                 if model.sync.isOn {
                     Text("Your personal dictionary, replacements and languages are also kept in your own iCloud account, "
                         + "to sync them. You can turn that off under iCloud sync.")
+                    if model.keySync.isSyncing {
+                        Text("Your API keys are kept in iCloud Keychain, which encrypts them end to end, so Apple can’t read them.")
+                    }
                 }
                 Text("The keyboard never sends or stores what you type.")
             } header: { header("What leaves your \(Ink.device)") }
@@ -333,6 +336,8 @@ struct KeyPanel: View {
     let done: (Bool) -> Void
     @State private var form: KeyForm
     @State private var confirmsRemove = false
+    /// Keys sync, so removing one here removes it on the other devices too.
+    private var removesEverywhere: Bool { KeySync.syncs(suiteName: Services.group)() }
 
     init(services: Services, vendor: Vendor, done: @escaping (Bool) -> Void) {
         self.services = services
@@ -367,12 +372,14 @@ struct KeyPanel: View {
         }
         .inkRow()
         .confirmationDialog("Remove the \(vendor.name) key?", isPresented: $confirmsRemove, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
+            Button(removesEverywhere ? "Remove everywhere" : "Remove", role: .destructive) {
                 try? services.deleteKey(for: vendor)
                 done(false)
             }
         } message: {
-            Text("You can paste it again at any time.")
+            Text(removesEverywhere
+                ? "API keys sync with iCloud Keychain, so this also removes it from your other devices. To keep it there, turn off API keys under iCloud sync first."
+                : "You can paste it again at any time.")
         }
     }
 }
@@ -588,13 +595,15 @@ struct ReplacementsView: View {
 
 struct SyncView: View {
     let sync: SettingsSync
+    let keySync: KeySync
     let cloud: ICloudStore
+    let services: Services
     @State private var isAsking = false
 
     var body: some View {
         List {
             Section {
-                Toggle(isOn: Binding(get: { sync.isOn }, set: { $0 ? sync.turnOn() : sync.turnOff() })) {
+                Toggle(isOn: Binding(get: { sync.isOn }, set: { $0 ? sync.turnOn() : sync.turnOff(); keySync.settingsSyncChanged(); services.reloadKeys() })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Words and languages").foregroundStyle(Ink.text)
                         Text("Personal Dictionary, replacements and languages").font(.footnote).foregroundStyle(Ink.secondary)
@@ -603,6 +612,14 @@ struct SyncView: View {
                 .tint(Ink.honey)
                 .inkRow()
                 if sync.isOn {
+                    Toggle(isOn: Binding(get: { keySync.isOn }, set: { $0 ? keySync.turnOn() : keySync.turnOff(); services.reloadKeys() })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("API keys").foregroundStyle(Ink.text)
+                            Text("Through iCloud Keychain").font(.footnote).foregroundStyle(Ink.secondary)
+                        }
+                    }
+                    .tint(Ink.honey)
+                    .inkRow()
                     Button(action: syncNow) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -631,7 +648,7 @@ struct SyncView: View {
                     case nil: EmptyView()
                     }
                     Explanation(symbol: "icloud", text: "The same settings as SpillQuill on your Mac, once both use iCloud.")
-                    Explanation(symbol: "key", text: "Keys are not synced yet. You add them on each device.")
+                    Explanation(symbol: "lock", text: "Keys sync only through iCloud Keychain. It encrypts them end to end, so Apple can’t read them. They reach your devices that have iCloud Keychain on.")
                     Explanation(symbol: "info.circle", text: "Transcripts and recordings are never synced.")
                 }
                 .padding(.top, 8)

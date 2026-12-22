@@ -46,13 +46,13 @@ private final class FakeMac {
     let device = FakeCloud.Device()
     private let storage: TemporaryDefaults
 
-    init(_ cloud: FakeCloud, clock: Clock, isOn: Bool = true) throws {
+    init(_ cloud: FakeCloud, clock: Clock, isOn: Bool = true, isHeld: Bool = false) throws {
         storage = try TemporaryDefaults()
         settings = AppSettings(defaults: storage.defaults)
         sync = SettingsSync(settings: settings, cloud: device, defaults: storage.defaults, now: { clock.tick() })
         cloud.devices.append(device)
         device.data = cloud.stored
-        if isOn { sync.start() } else { sync.turnOff() }
+        if isHeld { sync.hold() } else if isOn { sync.start() } else { sync.turnOff() }
     }
 
     /// The same settings after a restart of the app.
@@ -77,6 +77,28 @@ private final class Clock {
 struct SettingsSyncTests {
     private let cloud = FakeCloud()
     private let clock = Clock()
+
+    @Test func newDeviceTakesNothingUntilItStarts() throws {
+        let a = try FakeMac(cloud, clock: clock)
+        try a.settings.addTerm("SpillQuill")
+        try a.settings.setLanguages(["en", "fr"])
+        cloud.deliver()
+        let b = try FakeMac(cloud, clock: clock, isHeld: true)
+        #expect(b.sync.cloudSummary() == SettingsSync.Summary(words: 1, replacements: 0, languages: ["en", "fr"]))
+        try b.settings.addTerm("typed during setup")
+        try a.settings.addTerm("later")
+        cloud.deliver()
+        #expect(b.settings.vocabulary == ["typed during setup"])
+
+        b.sync.start()
+        cloud.deliver()
+        #expect(Set(b.settings.vocabulary) == ["SpillQuill", "later", "typed during setup"])
+    }
+
+    @Test func summarySaysNothingWithoutSettings() throws {
+        let a = try FakeMac(cloud, clock: clock, isHeld: true)
+        #expect(a.sync.cloudSummary() == nil)
+    }
 
     @Test func copiesEverythingToAnotherMac() throws {
         let a = try FakeMac(cloud, clock: clock)

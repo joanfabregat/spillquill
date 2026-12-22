@@ -4,6 +4,7 @@ import SpillQuillCore
 struct GeneralSettings: View {
     let system: SystemStatus
     let sync: SettingsSync?
+    let keySync: KeySync?
     let icons: MenuBarIconChoice
     let updates: Updates?
 
@@ -23,7 +24,7 @@ struct GeneralSettings: View {
                 } label: {
                     IconLabel("Menu bar icon", symbol: "paintpalette.fill", color: .pink)
                 }
-                if let sync { SyncSettings(sync: sync) }
+                if let sync { SyncSettings(sync: sync, keySync: keySync) }
             }
             if let updates { UpdateSettings(updates: updates) }
         }

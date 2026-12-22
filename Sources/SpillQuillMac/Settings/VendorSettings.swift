@@ -171,9 +171,12 @@ private struct APIKeyDetails: View {
             Text(vendor.sendingNotice + " To stop, choose another service or remove the key.")
         }
         .confirmationDialog("Remove the \(vendor.name) key?", isPresented: $apiKey.asksToRemove) {
-            Button("Remove", role: .destructive) { apiKey.remove() }
+            Button(apiKey.removesEverywhere ? "Remove Everywhere" : "Remove", role: .destructive) { apiKey.remove() }
         } message: {
-            Text(choice.messageAfterRemoving(vendor))
+            Text(choice.messageAfterRemoving(vendor) + (apiKey.removesEverywhere
+                ? " It is also removed from your other devices, because API keys sync with iCloud Keychain. To keep it "
+                    + "there, turn off Include API keys under General first."
+                : ""))
         }
     }
 

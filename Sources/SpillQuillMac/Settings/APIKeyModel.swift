@@ -22,6 +22,8 @@ final class APIKeyModel: Identifiable {
     /// Only used with `RegionChoice.custom`.
     var customEndpoint = ""
     var asksToRemove = false
+    /// Removing the key also removes it on the user's other devices, through iCloud Keychain.
+    var removesEverywhere: Bool { syncsKeys() }
     /// Whether to show what the service receives, and ask for permission to send it.
     var asksToSend = false
     private(set) var hasSavedKey = false
@@ -33,12 +35,14 @@ final class APIKeyModel: Identifiable {
     private let test: @Sendable (_ key: String, _ endpoint: String) async throws -> Void
     private let onSave: @MainActor (_ endpoint: String) -> Void
     private let onRemove: @MainActor () -> Void
+    private let syncsKeys: @MainActor () -> Bool
 
     init(
         vendor: Vendor = .openAI, store: any APIKeyStoring, endpoint: String = "",
         test: @escaping @Sendable (_ key: String, _ endpoint: String) async throws -> Void,
         onSave: @escaping @MainActor (_ endpoint: String) -> Void = { _ in },
-        onRemove: @escaping @MainActor () -> Void = {}
+        onRemove: @escaping @MainActor () -> Void = {},
+        syncsKeys: @escaping @MainActor () -> Bool = { false }
     ) {
         self.vendor = vendor
         if endpoint.isEmpty {
@@ -53,6 +57,7 @@ final class APIKeyModel: Identifiable {
         self.test = test
         self.onSave = onSave
         self.onRemove = onRemove
+        self.syncsKeys = syncsKeys
         do {
             hasSavedKey = try store.hasKey()
         } catch {

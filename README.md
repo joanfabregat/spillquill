@@ -49,7 +49,8 @@ Open SpillQuill. It helps you set up a service, allow and choose the microphone,
 - **Statistics** are kept on your Mac too. They are only numbers: words and time for each day and service.
 - API keys are kept in your Mac's Keychain.
 - With **Context awareness**, under **Dictation**, the copy from GitHub reads the last few characters before your cursor, to add a space or a capital letter where needed. They stay on your Mac. You can turn it off.
-- You can sync your personal dictionary, replacements and languages between your Macs with iCloud, under **General**. It is on unless you turn it off. API keys are never synced.
+- You can sync your personal dictionary, replacements and languages between your Macs, iPhone and iPad with iCloud, under **General**. It is on unless you turn it off.
+- With it, your API keys sync too, through iCloud Keychain, which encrypts them end to end so that Apple cannot read them. Turn off **Include API keys** to keep them on each device. The copy you build yourself has no team ID and always keeps them on your Mac.
 
 The full text is in the [privacy policy](https://spillquill.joanfabregat.com/privacy).
 

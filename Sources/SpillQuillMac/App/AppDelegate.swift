@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shortcut: GlobalShortcut?
     private var microphone: MicrophoneChoice?
     private var sync: SettingsSync?
+    private var keySync: KeySync?
     private var updates: Updates?
     private var relaunchGate: RelaunchGate?
     private var connectivity: ConnectivityMonitor?
@@ -88,10 +89,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func build() {
         let directory = AppIdentity.dataDirectory
         let settings = AppSettings()
-        let sync = ICloudStore().map { SettingsSync(settings: settings, cloud: $0) }
+        let cloud = ICloudStore()
+        let sync = cloud.map { SettingsSync(settings: settings, cloud: $0) }
+        let keychain = KeychainAPIKeyStore.Keychain.fromSignature
         let keyStores = Dictionary(uniqueKeysWithValues: Vendor.online.map {
-            ($0, KeychainAPIKeyStore(service: AppIdentity.identifier, vendor: $0))
+            ($0, KeychainAPIKeyStore(
+                service: AppIdentity.identifier, vendor: $0, keychain: keychain, syncs: KeySync.syncs(suiteName: nil)
+            ))
         })
+        let keySync = sync.map { sync in
+            KeySync(stores: keyStores, settings: settings, engines: cloud, settingsSyncIsOn: { [weak sync] in sync?.isOn ?? false })
+        }
         let engine = ParakeetEngine(directory: directory.appending(path: "Models", directoryHint: .isDirectory))
         let vendors = VendorChoice(ready: readyVendors(keyStores: keyStores, settings: settings, engine: engine))
         let fallback = ParakeetFallback(choice: vendors)
@@ -149,11 +157,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if vendor == .microsoft { settings.setMicrosoftEndpoint(endpoint) }
                     vendors.add(vendor)
                     controller?.clearProblem(fixedBy: .vendorSettings)
+                    keySync?.saved(vendor)
                 },
                 onRemove: {
                     vendors.remove(vendor)
+                    keySync?.removed(vendor)
                     parakeet?.selectionChanged()
-                }
+                },
+                syncsKeys: { keySync?.isSyncing ?? false }
             )
         }
         let relaunchGate = RelaunchGate(isDictating: { [weak controller] in (controller?.state ?? .idle) != .idle })
@@ -164,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let icons = MenuBarIconChoice()
         let historyForm = HistoryForm(history: history)
         let settingsWindow = SettingsWindow(
-            settings: settings, history: historyForm, shortcut: shortcut, vendors: vendorSetup, sync: sync,
+            settings: settings, history: historyForm, shortcut: shortcut, vendors: vendorSetup, sync: sync, keySync: keySync,
             icons: icons, updates: updates, microphone: microphone, system: SystemStatus(),
             selectVendor: select, fix: { [weak self] in self?.fix($0) }
         )
@@ -257,6 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.settingsWindow = settingsWindow
         self.windowModel = windowModel
         self.sync = sync
+        self.keySync = keySync
         self.updates = updates
         self.relaunchGate = relaunchGate
 
@@ -266,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         sync?.start()
+        keySync?.start()
         updates?.start()
         shortcut.activate()
         if let message = shortcut.errorMessage { controller.report(.shortcut(message)) }
