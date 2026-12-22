@@ -20,13 +20,32 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
+  # On its own Mac, at the same time as the package. Nothing is published until it has passed.
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &restore
+        name: Restore the downloaded packages
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # Only downloads, never anything built. The workflow for tests saves them. Must match test.yml.
+          path: |
+            .build/artifacts
+            .build/checkouts
+            .build/repositories
+            .build/workspace-state.json
+          key: packages-full-${{ hashFiles('Package.swift', 'Package.resolved') }}
+      - run: scripts/test.sh
+
   package:
     runs-on: xcode-27
     timeout-minutes: 60
     # Holds the signing secrets. Only version tags may use it.
     environment: release
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,7 +72,7 @@ jobs:
             echo "Set SPARKLE_PRIVATE_KEY and SPARKLE_PUBLIC_KEY first. See docs/RELEASING.md." >&2
             exit 1
           fi
-      - run: scripts/test.sh
+      - *restore
       - name: Sign, notarize and package
         env:
           CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
@@ -90,34 +109,61 @@ jobs:
           [ -n "$SPILLQUILL_SIGN_IDENTITY" ] || { echo "No Developer ID Application certificate" >&2; exit 1; }
           export SPILLQUILL_SIGN_IDENTITY
           scripts/package.sh "$VERSION"
+      # As signed for the download: the workflow for tests only starts an app without a real signature.
+      - name: Check that the signed app starts
+        run: scripts/test-launch.sh build/release/image/SpillQuill.app
       - name: Write the list of versions for installed copies
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: scripts/appcast.sh "$VERSION" "$RUNNER_TEMP/notes.md"
-      # Only stored here. The next job publishes it, once the download exists.
+      # Only stored here. The next jobs publish them, once the tests have passed.
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: build/appcast
           retention-days: 7
-      # Last, so that the whole job can run again if anything fails. Betas are full releases, not prereleases, so
-      # that the link to the newest download also finds them; installed copies only get a beta if they run one.
+      - name: Put the release together
+        run: |
+          mkdir build/publish
+          cp "build/release/SpillQuill-$VERSION.dmg" build/publish/
+          cp "build/release/SpillQuill-$VERSION.dmg" build/publish/SpillQuill.dmg
+          cp "$RUNNER_TEMP/notes.md" build/publish/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: build/publish
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  # Has no access to the signing secrets. Betas are full releases, not prereleases, so that the link to the newest
+  # download also finds them; installed copies only get a beta if they run one.
+  publish:
+    needs: [test, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "build/release/SpillQuill-$VERSION.dmg" build/release/SpillQuill.dmg
+          VERSION="${GITHUB_REF_NAME#v}"
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "build/release/SpillQuill-$VERSION.dmg" build/release/SpillQuill.dmg \
+            gh release upload "$GITHUB_REF_NAME" "SpillQuill-$VERSION.dmg" SpillQuill.dmg \
               --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$GITHUB_REF_NAME" "build/release/SpillQuill-$VERSION.dmg" build/release/SpillQuill.dmg \
-              --verify-tag --latest --title "SpillQuill $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+            gh release create "$GITHUB_REF_NAME" "SpillQuill-$VERSION.dmg" SpillQuill.dmg \
+              --verify-tag --latest --title "SpillQuill $VERSION" --notes-file notes.md \
               --repo "$GITHUB_REPOSITORY"
           fi
 
   # Has no access to the signing secrets.
   announce:
-    needs: package
+    needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

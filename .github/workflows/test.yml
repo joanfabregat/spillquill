@@ -26,9 +26,11 @@ jobs:
           - edition: full
             package: scripts/package.sh 0.0.0-test
             app: build/release/image/SpillQuill.app
+            scratch: .build
           - edition: store
             package: scripts/package-store.sh 0.0.0
             app: build/store/SpillQuill.app
+            scratch: .build/store
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       SPILLQUILL_EDITION: ${{ matrix.edition }}
@@ -36,6 +38,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Keep the downloaded packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # Only downloads, so that everything is still built and tested from the start. The release workflows read
+          # what main saves here, so their paths and keys must match.
+          path: |
+            ${{ matrix.scratch }}/artifacts
+            ${{ matrix.scratch }}/checkouts
+            ${{ matrix.scratch }}/repositories
+            ${{ matrix.scratch }}/workspace-state.json
+          key: packages-${{ matrix.edition }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
       - run: scripts/test.sh
       - name: Try the packaging, without signing
         run: ${{ matrix.package }}
@@ -87,3 +100,6 @@ jobs:
       - name: Try the TestFlight script against a stand-in for Apple
         if: ${{ !cancelled() }}
         run: scripts/test-testflight.sh
+      - name: Try waiting for a job against a stand-in for GitHub
+        if: ${{ !cancelled() }}
+        run: scripts/test-wait-for-job.sh

@@ -47,8 +47,6 @@ case "$request" in
 esac
 FAKE
 printf '#!/bin/sh\n' >"$work/bin/sleep"
-# Only Macs have it, and the script only reads the bundle ID with it.
-command -v plutil >/dev/null || printf '#!/bin/sh\necho com.example.app\n' >"$work/bin/plutil"
 chmod +x "$work/bin/"*
 
 # run: prints what the script prints, and returns its status.
@@ -66,6 +64,7 @@ two_groups='{"data":[{"id":"group1","attributes":{"name":"Public beta"}},{"id":"
 
 localizations='{"data":[{"id":"note1","attributes":{"locale":"en-US"}}]}' groups="$two_groups" review=accepted
 output="$(run)" || fail "a normal release"
+requested "GET /apps?filter%5BbundleId%5D=com.joanfabregat.spillquill&"
 requested "PATCH /betaBuildLocalizations/note1"
 requested "filter%5BpreReleaseVersion.platform%5D=MAC_OS"
 requested "POST /betaGroups/group1/relationships/builds"

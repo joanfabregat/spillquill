@@ -6,9 +6,11 @@ SpillQuill ships in two editions for the Mac, and as an app for iPhone and iPad 
 Push a signed version tag, such as `v0.1.0-beta.2` or `v0.1.0`. Two workflows start:
 
 - The [Release workflow](../.github/workflows/release.yml) builds the full edition, signs it with Developer ID, has Apple notarize it and publishes a GitHub release with the disk image. Then it publishes the list of versions in which installed copies look for updates, at <https://joanfabregat.github.io/spillquill/appcast.xml>.
-- The [TestFlight workflow](../.github/workflows/testflight.yml) builds the [store edition](APP_STORE.md), signs it and sends it to App Store Connect, where it becomes a TestFlight build. It appears there as the plain version, such as 0.1.0, with the number of commits as its build: a tag such as `v0.1.0-beta.2` is a TestFlight build of 0.1.0 too. Its second job does the same for the iPhone and iPad app, which carries the keyboard and the Apple Watch app inside it. Both are the same app in App Store Connect, one build per platform.
+- The [TestFlight workflow](../.github/workflows/testflight.yml) builds the [store edition](APP_STORE.md), signs it and sends it to App Store Connect, where it becomes a TestFlight build. It appears there as the plain version, such as 0.1.0, with the number of commits as its build: a tag such as `v0.1.0-beta.2` is a TestFlight build of 0.1.0 too. Its `ios` job does the same for the iPhone and iPad app, which carries the keyboard and the Apple Watch app inside it. Both are the same app in App Store Connect, one build per platform.
 
 Both use the number of commits as the build number.
+
+Each workflow runs the tests on a Mac of their own, while other Macs build. Nothing is published, or uploaded to Apple, until the tests of that workflow have passed. The release workflows reuse the packages that the [Test workflow](../.github/workflows/test.yml) downloaded on `main`, but always build everything again.
 
 ## The GitHub release
 
@@ -20,7 +22,9 @@ It has two copies of the same disk image: `SpillQuill-<version>.dmg`, which inst
 
 Betas are published as normal releases, not as pre-releases, because GitHub's "latest" skips pre-releases and SpillQuill is in beta. So the link gives the newest beta too. Installed copies are only offered a beta if they already run one.
 
-If the `package` job fails, fix the cause and run it again from the Actions page. The release has no download until then. If only the `announce` job fails, run just that job again within a week. Until then, the download is there, but nobody is offered the update.
+Before anything is published, the workflow also starts the signed app, to check that macOS accepts it.
+
+If the `test` or `package` job fails, fix the cause and run the failed jobs again from the Actions page. The release has no download until then. If only the `publish` or `announce` job fails, run just the failed jobs again within a week. If only `announce` failed, the download is there, but nobody is offered the update until then.
 
 ### Betas and stable versions
 
@@ -32,7 +36,7 @@ To withdraw a version, release a newer one. Deleting the release only breaks the
 
 ## The TestFlight build
 
-Once Apple has processed it, `scripts/testflight.sh` sets the note that testers see, from `macos/WhatToTest.txt`, or `ios/WhatToTest.txt` for the iPhone build, adds the build to every external TestFlight group, and sends it to Beta App Review. The internal group gets each build by itself.
+Once Apple has processed it, `scripts/testflight.sh` sets the note that testers see, from `macos/WhatToTest.txt`, or `ios/WhatToTest.txt` for the iPhone build, adds the build to every external TestFlight group, and sends it to Beta App Review. The internal group gets each build by itself. This runs on Linux, in the `testers` and `ios-testers` jobs, because Apple can take long and GitHub runs only a few Macs at once. If only one of these jobs fails, run just that job again: it uploads nothing.
 
 Apple reviews one build of each version at a time, and a review can wait for days. So, before it submits, the script expires any older build of the same version and platform that is still waiting for review, or in review, which withdraws that review. Its testers get the new build instead. If Apple still refuses the new build, the workflow warns, and the build waits in its groups to be submitted by hand.
 
