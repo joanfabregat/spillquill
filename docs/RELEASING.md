@@ -34,6 +34,8 @@ To withdraw a version, release a newer one. Deleting the release only breaks the
 
 Once Apple has processed it, `scripts/testflight.sh` sets the note that testers see, from `macos/WhatToTest.txt`, or `ios/WhatToTest.txt` for the iPhone build, adds the build to every external TestFlight group, and sends it to Beta App Review. The internal group gets each build by itself.
 
+Apple reviews one build of each version at a time, and a review can wait for days. So, before it submits, the script expires any older build of the same version and platform that is still waiting for review, or in review, which withdraws that review. Its testers get the new build instead. If Apple still refuses the new build, the workflow warns, and the build waits in its groups to be submitted by hand.
+
 Nothing is submitted for App Store review automatically: that is done by hand in App Store Connect.
 
 The workflow can also be started by hand for a tag, from the Actions tab or with `gh workflow run testflight.yml --ref v0.1.0-beta.2`. Apple refuses a build number twice, so a second run on the same commit fails to upload.
