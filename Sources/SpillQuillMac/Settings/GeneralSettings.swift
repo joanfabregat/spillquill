@@ -24,8 +24,8 @@ struct GeneralSettings: View {
                 } label: {
                     IconLabel("Menu bar icon", symbol: "paintpalette.fill", color: .pink)
                 }
-                if let sync { SyncSettings(sync: sync, keySync: keySync) }
             }
+            if let sync { SyncSettings(sync: sync, keySync: keySync) }
             if let updates { UpdateSettings(updates: updates) }
         }
         .formStyle(.grouped)
