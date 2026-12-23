@@ -43,7 +43,7 @@ Description:
 >
 > SpillQuill is open source. It has no account and no ads. Your recordings are deleted once they are transcribed.
 >
-> Parakeet is an optional download of about 615 MB. The online services need an account with that company.
+> Parakeet is an optional download of about 656 MB. The online services need an account with that company.
 
 Notes for the review:
 

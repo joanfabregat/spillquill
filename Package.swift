@@ -14,7 +14,7 @@ let package = Package(
         .default(enabledTraits: ["FullEdition"]),
     ],
     dependencies: [
-        // Runs Parakeet. Our own code, shared with the iPhone and iPad app later.
+        // Runs Parakeet. Our own code, shared with the iPhone and iPad app.
         .package(path: "ParakeetCore"),
         // Installs updates. Only Update/SparkleUpdater.swift uses it.
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),

@@ -126,9 +126,9 @@
 		A1000000000000000000006E = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001; proxyType = 1; remoteGlobalIDString = A10000000000000000000060; remoteInfo = SpillQuillWatch; };
 
 		/* Parakeet, for the app only. The keyboard never links it. */
-		A10000000000000000000050 /* XCLocalSwiftPackageReference "../ParakeetKit" */ = {isa = XCLocalSwiftPackageReference; relativePath = ../ParakeetKit; };
-		A10000000000000000000051 /* ParakeetKit */ = {isa = XCSwiftPackageProductDependency; productName = ParakeetKit; };
-		A10000000000000000000052 /* ParakeetKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000051; };
+		A10000000000000000000050 /* XCLocalSwiftPackageReference "../../ParakeetCore" */ = {isa = XCLocalSwiftPackageReference; relativePath = ../../ParakeetCore; };
+		A10000000000000000000051 /* ParakeetCore */ = {isa = XCSwiftPackageProductDependency; productName = ParakeetCore; };
+		A10000000000000000000052 /* ParakeetCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000051; };
 
 		A10000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000011, A10000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		A10000000000000000000011 /* Debug */ = {

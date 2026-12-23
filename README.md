@@ -67,8 +67,8 @@ That is the full edition, as on GitHub. It is not sandboxed: with the Accessibil
 
 ## Credits
 
-Parakeet Ultra is by NVIDIA and Moondream ([CC BY 4.0](https://huggingface.co/moondream/parakeet-ultra)), and runs with our own code on Core ML. It was converted with [möbius](https://github.com/FluidInference/mobius), and what the makers of [FluidAudio](https://github.com/FluidInference/FluidAudio) wrote down about Parakeet helped a lot. The iPhone and iPad app runs it with FluidAudio (Apache 2.0).
+Parakeet Ultra is by NVIDIA and Moondream ([CC BY 4.0](https://huggingface.co/moondream/parakeet-ultra)), and runs with our own code on Core ML. It was converted with [möbius](https://github.com/FluidInference/mobius), and what the makers of [FluidAudio](https://github.com/FluidInference/FluidAudio) wrote down about Parakeet helped a lot.
 
 ## License
 
-SpillQuill is open source under the [MIT License](LICENSE). The Parakeet model and FluidAudio have their own licenses.
+SpillQuill is open source under the [MIT License](LICENSE). The Parakeet model has its own license.
