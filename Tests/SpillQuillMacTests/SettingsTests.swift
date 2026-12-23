@@ -15,6 +15,19 @@ struct SettingsTests {
     private let store = FakeKeyStore()
     private let storage = TemporaryDefaults()
 
+    @Test func saysWhenItLastSynced() {
+        let date = Date(timeIntervalSince1970: 10 * 60 * 60)
+        func status(available: Bool = true, syncing: Bool = false, last: Date?, now: Date) -> String {
+            SyncSettings.status(isAvailable: available, isSyncing: syncing, lastSynced: last, now: now)
+        }
+        #expect(status(last: nil, now: date) == "Not synced yet on this Mac.")
+        #expect(status(last: date, now: date).hasPrefix("Last synced today at "))
+        let nextWeek = date.addingTimeInterval(7 * 24 * 60 * 60)
+        #expect(status(last: date, now: nextWeek).hasPrefix("Last synced on "))
+        #expect(status(syncing: true, last: date, now: date) == "Syncing…")
+        #expect(status(available: false, last: date, now: date) == "This Mac is not signed in to iCloud.")
+    }
+
     @Test func remembersHowManyTranscriptsToKeep() throws {
         let directory = try TemporaryDirectory()
         #expect(HistoryForm.savedLimit(in: storage.defaults) == HistoryStore.defaultLimit)

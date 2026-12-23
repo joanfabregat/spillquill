@@ -27,6 +27,7 @@ final class ICloudStore: CloudStoring, KeyEngineStoring {
         }
     }
 
+    var isAvailable: Bool { FileManager.default.ubiquityIdentityToken != nil }
     func read() -> Data? { store.data(forKey: Self.key) }
     func write(_ data: Data) { store.set(data, forKey: Self.key) }
     func refresh() { store.synchronize() }

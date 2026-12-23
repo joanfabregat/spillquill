@@ -5,6 +5,8 @@ import Observation
 @MainActor
 public protocol CloudStoring: AnyObject {
     var onEvent: (@MainActor (CloudEvent) -> Void)? { get set }
+    /// False when this device is not signed in to iCloud, so nothing can sync.
+    var isAvailable: Bool { get }
     func read() -> Data?
     func write(_ data: Data)
     /// Asks for news. They arrive as an event.
@@ -30,14 +32,21 @@ public final class SettingsSync {
 
     nonisolated static let isOnKey = "syncsSettings"
     private static let stateKey = "syncState"
+    private static let lastSyncedKey = "lastSettingsSync"
 
     public private(set) var isOn: Bool
     public private(set) var problem: Problem?
+    /// When this device last put its settings together with what iCloud has here. The system does not say when it
+    /// really reaches Apple's servers, so this is the closest it can tell.
+    public private(set) var lastSynced: Date?
+    /// For a moment after `syncNow`, so that the user sees that it did something.
+    public private(set) var isSyncing = false
 
     private let settings: AppSettings
     private let cloud: any CloudStoring
     private let defaults: UserDefaults
     private let now: () -> Date
+    private let feedback: Duration
     private var state: SyncState?
     private var isApplying = false
     /// True while a new device has not chosen yet whether to take what is in iCloud.
@@ -45,18 +54,23 @@ public final class SettingsSync {
 
     public init(
         settings: AppSettings, cloud: any CloudStoring, defaults: UserDefaults = .standard,
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init, feedback: Duration = .seconds(1)
     ) {
         self.settings = settings
         self.cloud = cloud
         self.defaults = defaults
         self.now = now
+        self.feedback = feedback
         // On unless the user turned it off.
         isOn = defaults.object(forKey: Self.isOnKey) as? Bool ?? true
         state = defaults.data(forKey: Self.stateKey).flatMap { try? JSONDecoder().decode(SyncState.self, from: $0) }
+        lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
         settings.onChange = { [weak self] in self?.settingsChanged() }
         cloud.onEvent = { [weak self] in self?.received($0) }
     }
+
+    /// False when this device is not signed in to iCloud.
+    public var isAvailable: Bool { cloud.isAvailable }
 
     public func start() {
         isHeld = false
@@ -69,8 +83,13 @@ public final class SettingsSync {
     /// Asks macOS to send and fetch the settings soon, and merges what it already has. macOS decides when it really
     /// talks to iCloud; what arrives later is merged when it does.
     public func syncNow() {
-        guard isOn else { return }
+        guard isOn, !isSyncing else { return }
+        isSyncing = true
         start()
+        Task {
+            try? await Task.sleep(for: feedback)
+            isSyncing = false
+        }
     }
 
     /// What is on this device and what is in iCloud are put together. Nothing is lost on either side.
@@ -174,6 +193,9 @@ public final class SettingsSync {
             problem = nil
             cloud.write(data)
         }
+        guard cloud.isAvailable else { return }
+        lastSynced = now()
+        defaults.set(lastSynced, forKey: Self.lastSyncedKey)
     }
 
     private func save(_ newState: SyncState) {
