@@ -29,7 +29,7 @@ Mac with an M6, macOS 27.2, December 2026. Computer voices, so read them as a co
 | Later loads | 0.1 to 0.3 s | 0.2 to 0.3 s |
 | Most memory of the process, long recordings | 102 MB | 211 to 237 MB |
 | Most memory of the process, short recordings | 60 to 71 MB | 57 MB |
-| Size of the model | 615 MB | 626 MB |
+| Size of the model | 615 MB | 656 MB |
 
 The process memory leaves out what the Neural Engine holds itself.
 
