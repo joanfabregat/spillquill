@@ -5,15 +5,19 @@ import SpillQuillCore
 @testable import SpillQuillMac
 
 final class FakeModel: LocalModel {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "spillquill-no-such-folder")
     let isDownloaded = false
+    let steps: [Double]
     let calls = Mutex<[String]>([])
     let result: @Sendable () async throws -> Void
 
-    init(_ result: @escaping @Sendable () async throws -> Void = {}) { self.result = result }
+    init(steps: [Double] = [], _ result: @escaping @Sendable () async throws -> Void = {}) { (self.steps, self.result) = (steps, result) }
 
     private func log(_ call: String) { calls.withLock { $0.append(call) } }
-    func download() async throws { log("download"); try await result() }
+    func download(progress: @escaping @Sendable (Double) -> Void) async throws {
+        log("download")
+        steps.forEach(progress)
+        try await result()
+    }
     func prepare() async { log("prepare") }
     func unload() async { log("unload") }
     func delete() async throws { log("delete") }
@@ -44,6 +48,15 @@ struct ParakeetTests {
         #expect(choice.current == .openAI)
     }
 
+    @Test func deletesTheModelOfEarlierVersions() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "models-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = directory.appending(path: "parakeet-ultra/Encoder.mlmodelc")
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try await ParakeetEngine(directory: directory).delete()
+        #expect(!FileManager.default.fileExists(atPath: directory.appending(path: "parakeet-ultra").path))
+    }
+
     @Test func isUsedAtOnceWhenThereIsNothingElse() async {
         let engine = FakeModel()
         let (model, choice) = make(engine, ready: [])
@@ -58,6 +71,18 @@ struct ParakeetTests {
         #expect(await eventually { model.status == .failed("The download did not finish. It went wrong.") })
         #expect(choice.ready == [.openAI])
         #expect(await eventually { !model.isBusy })
+    }
+
+    @Test func showsHowFarTheDownloadIs() async {
+        let (half, _) = make(FakeModel(steps: [0.5]) { try await Task.sleep(for: .seconds(60)) })
+        half.turnOn()
+        #expect(await eventually { half.status == .downloading(0.5) })
+        half.cancel()
+
+        let (whole, _) = make(FakeModel(steps: [0.5, 1]) { try await Task.sleep(for: .seconds(60)) })
+        whole.turnOn()
+        #expect(await eventually { whole.status == .preparing })
+        whole.cancel()
     }
 
     @Test func cancellingDeletesWhatWasDownloaded() async {

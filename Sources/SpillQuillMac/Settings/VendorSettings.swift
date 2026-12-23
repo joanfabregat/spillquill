@@ -7,7 +7,7 @@ import SpillQuillCore
 @Observable
 final class VendorSetup {
     enum State {
-        case inUse, ready, missing, busy, problem
+        case inUse, ready, missing, downloading, preparing, problem
     }
 
     let settings: AppSettings
@@ -41,7 +41,8 @@ final class VendorSetup {
         if choice.ready.contains(vendor) { return .ready }
         if vendor == .parakeet {
             return switch parakeet?.status {
-            case .downloading, .preparing: .busy
+            case .downloading: .downloading
+            case .preparing: .preparing
             case .failed: .problem
             default: .missing
             }
@@ -133,7 +134,8 @@ private struct StateBadge: View {
         case .inUse: ("In use", .green)
         case .ready: ("Ready", .blue)
         case .missing: ("Not configured", .gray)
-        case .busy: ("Downloading", .orange)
+        case .downloading: ("Downloading", .orange)
+        case .preparing: ("Preparing", .orange)
         case .problem: ("Problem", .red)
         }
         // The color is only in the background, so that the text stays readable.
@@ -247,7 +249,7 @@ private struct ParakeetDetails: View {
                 ProgressView(value: part)
                 Button("Cancel") { model.cancel() }
             case .preparing:
-                ProgressView("Preparing. This can take a few minutes, only this once.").controlSize(.small)
+                ProgressView("Preparing for this Mac. This can take a few minutes.").controlSize(.small)
             case .ready:
                 HStack {
                     Toggle("Leave out fillers such as “uh”", isOn: Binding(

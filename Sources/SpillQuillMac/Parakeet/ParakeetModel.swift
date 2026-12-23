@@ -1,12 +1,12 @@
 import Foundation
 import Observation
+import ParakeetCore
 import SpillQuillCore
 
 /// What the Parakeet settings need from the engine. Replaced in tests.
 protocol LocalModel: Sendable {
-    var folder: URL { get }
     var isDownloaded: Bool { get }
-    func download() async throws
+    func download(progress: @escaping @Sendable (Double) -> Void) async throws
     func prepare() async
     func unload() async
     func delete() async throws
@@ -28,7 +28,7 @@ final class ParakeetModel {
     }
 
     /// About what is downloaded, in bytes.
-    static let size: Int64 = 615_000_000
+    static let size = ModelSource.ultra.size
 
     private(set) var status: Status
     var asksToRemove = false
@@ -61,20 +61,15 @@ final class ParakeetModel {
     func turnOn() {
         guard download == nil, status != .ready else { return }
         status = .downloading(0)
-        let progress = Task { [weak self] in
-            while !Task.isCancelled {
-                await self?.updateProgress()
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-        }
         download = Task { [engine] in
             var failure: String?
             do {
-                try await engine.download()
+                try await engine.download { [weak self] fraction in
+                    Task { @MainActor in self?.downloaded(fraction) }
+                }
             } catch {
                 failure = error.localizedDescription
             }
-            progress.cancel()
             defer { download = nil }
             if Task.isCancelled {
                 try? await engine.delete()
@@ -110,22 +105,9 @@ final class ParakeetModel {
         }
     }
 
-    private func updateProgress() async {
-        let folder = engine.folder
-        let bytes = await Task.detached { Self.bytes(in: folder) }.value
-        // The answer may come in after the download ended.
-        guard !Task.isCancelled else { return }
-        let fraction = Double(bytes) / Double(Self.size)
-        status = fraction < 0.98 ? .downloading(fraction) : .preparing
-    }
-
-    private nonisolated static func bytes(in folder: URL) -> Int64 {
-        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey]
-        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys)) else {
-            return 0
-        }
-        return files.reduce(0) { total, file in
-            total + Int64((try? (file as? URL)?.resourceValues(forKeys: keys).totalFileAllocatedSize) ?? 0)
-        }
+    /// Each step arrives on its own, so an older one may come last.
+    private func downloaded(_ fraction: Double) {
+        guard case .downloading(let before) = status, fraction > before else { return }
+        status = fraction < 1 ? .downloading(fraction) : .preparing
     }
 }
