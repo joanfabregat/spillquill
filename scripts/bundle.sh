@@ -72,11 +72,8 @@ else
     done
     mkdir -p "$licenses/Sparkle"
     cp "$scratch/checkouts/Sparkle/LICENSE" "$licenses/Sparkle"
+    chmod -R u+w "$licenses"
 fi
-# The licenses of the code that is built into the app ask for this.
-mkdir -p "$licenses/FluidAudio"
-cp -R "$scratch/checkouts/FluidAudio/LICENSE" "$scratch/checkouts/FluidAudio/ThirdPartyLicenses" "$licenses/FluidAudio"
-chmod -R u+w "$licenses"
 local_identity="SpillQuill Local Signing"
 security find-identity -p codesigning | grep -q "\"$local_identity\"" || local_identity="-"
 identity="${SPILLQUILL_SIGN_IDENTITY:-$local_identity}"

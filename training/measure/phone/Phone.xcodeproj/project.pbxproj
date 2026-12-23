@@ -1,0 +1,29 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		A0000000000000000000000A = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Phone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A0000000000000000000000B = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		A0000000000000000000000C = {isa = PBXFileReference; lastKnownFileType = folder; path = Models; sourceTree = "<group>"; };
+		A00000000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Audio.swift; path = ../Sources/measure/Audio.swift; sourceTree = "<group>"; };
+		A00000000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Model.swift; path = ../Sources/measure/Model.swift; sourceTree = "<group>"; };
+		A00000000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Support.swift; path = ../Sources/measure/Support.swift; sourceTree = "<group>"; };
+		A00000000000000000000021 = {isa = PBXBuildFile; fileRef = A00000000000000000000011; };
+		A00000000000000000000022 = {isa = PBXBuildFile; fileRef = A00000000000000000000012; };
+		A00000000000000000000023 = {isa = PBXBuildFile; fileRef = A00000000000000000000013; };
+		A00000000000000000000024 = {isa = PBXBuildFile; fileRef = A0000000000000000000000C; };
+		A00000000000000000000001 = {isa = PBXGroup; children = (A0000000000000000000000B, A0000000000000000000000C, A00000000000000000000011, A00000000000000000000012, A00000000000000000000013, A00000000000000000000002); sourceTree = "<group>"; };
+		A00000000000000000000002 = {isa = PBXGroup; children = (A0000000000000000000000A); name = Products; sourceTree = "<group>"; };
+		A00000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000021, A00000000000000000000022, A00000000000000000000023); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000004 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000024); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000007; buildPhases = (A00000000000000000000003, A00000000000000000000004); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (A0000000000000000000000B); name = Phone; productName = Phone; productReference = A0000000000000000000000A; productType = "com.apple.product-type.application"; };
+		A00000000000000000000006 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = A00000000000000000000008; compatibilityVersion = "Xcode 16.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = A00000000000000000000001; productRefGroup = A00000000000000000000002; targets = (A00000000000000000000005); };
+		A00000000000000000000007 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000009); defaultConfigurationName = Release; };
+		A00000000000000000000008 = {isa = XCConfigurationList; buildConfigurations = (A0000000000000000000000D); defaultConfigurationName = Release; };
+		A00000000000000000000009 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Parakeet test"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; MARKETING_VERSION = 1; CURRENT_PROJECT_VERSION = 1; PRODUCT_BUNDLE_IDENTIFIER = com.joanfabregat.parakeettest; PRODUCT_NAME = Phone; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+		A0000000000000000000000D = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 18.0; SDKROOT = iphoneos; SWIFT_VERSION = 6.0; SWIFT_COMPILATION_MODE = wholemodule; }; name = Release; };
+	};
+	rootObject = A00000000000000000000006;
+}
