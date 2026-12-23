@@ -8,6 +8,7 @@ private final class FakeCloud {
     final class Device: CloudStoring {
         var onEvent: (@MainActor (CloudEvent) -> Void)?
         var data: Data?
+        var isAvailable = true
         var hasNews = false
         func read() -> Data? { data }
         func write(_ data: Data) {
@@ -206,6 +207,44 @@ struct SettingsSyncTests {
         b.sync.turnOff()
         b.sync.syncNow()
         #expect(b.device.refreshes == refreshes + 1)
+    }
+
+    @Test func remembersWhenItLastSynced() throws {
+        let a = try FakeMac(cloud, clock: clock)
+        let first = try #require(a.sync.lastSynced)
+        a.sync.syncNow()
+        let second = try #require(a.sync.lastSynced)
+        #expect(second > first)
+        #expect(a.restarted(clock).1.lastSynced == second)
+    }
+
+    @Test func doesNotSayItSyncedWhenItCouldNot() throws {
+        let a = try FakeMac(cloud, clock: clock)
+        let last = a.sync.lastSynced
+        a.device.isAvailable = false
+        a.sync.syncNow()
+        #expect(!a.sync.isAvailable)
+        #expect(a.sync.lastSynced == last)
+
+        a.device.isAvailable = true
+        a.device.data = Data(#"{"version":2}"#.utf8)
+        a.device.onEvent?(.changed)
+        #expect(a.sync.problem == .needsUpdate)
+        #expect(a.sync.lastSynced == last)
+    }
+
+    @Test func showsForAMomentThatItSyncs() async throws {
+        let storage = try TemporaryDefaults()
+        let sync = SettingsSync(
+            settings: AppSettings(defaults: storage.defaults), cloud: FakeCloud.Device(), defaults: storage.defaults,
+            feedback: .milliseconds(20)
+        )
+        sync.start()
+        #expect(!sync.isSyncing)
+        sync.syncNow()
+        #expect(sync.isSyncing)
+        for _ in 0..<200 where sync.isSyncing { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!sync.isSyncing)
     }
 
     @Test func isOnUntilTurnedOff() throws {
