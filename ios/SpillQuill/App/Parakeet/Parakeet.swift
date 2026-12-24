@@ -23,6 +23,7 @@ final class Parakeet {
 
     private(set) var status: Status
     let transcriber: ParakeetTranscriber
+    let styles: StyleChoice
 
     @ObservationIgnored private let runner: ParakeetRunner
     @ObservationIgnored private let defaults: UserDefaults
@@ -35,6 +36,7 @@ final class Parakeet {
         self.runner = runner
         self.defaults = defaults
         transcriber = ParakeetTranscriber(runner: runner)
+        styles = StyleChoice(runner: runner, defaults: defaults)
         status = runner.isDownloaded ? .ready : .off
         if status == .off { defaults.set(false, forKey: Self.usedKey) }
         if isUsed { Task { await runner.prepare() } }
@@ -86,6 +88,7 @@ final class Parakeet {
             defer { download = nil }
             if Task.isCancelled {
                 try? await runner.delete()
+                styles.reset()
                 status = .off
             } else if let failure {
                 // What has arrived stays, so that another try goes on from there.
@@ -108,6 +111,7 @@ final class Parakeet {
         } catch {
             status = .failed("Parakeet could not be deleted. \(error.localizedDescription)")
         }
+        styles.reset()
     }
 
     static var sizeText: String { size.formatted(.byteCount(style: .file)) }

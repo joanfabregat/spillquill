@@ -35,14 +35,21 @@ final class ParakeetModel {
     /// Called once the download has finished and Parakeet can be used.
     @ObservationIgnored var onReady: (@MainActor () -> Void)?
 
+    /// The ways of writing that Parakeet can use.
+    let styles: StyleChoice?
+
     @ObservationIgnored private let engine: any LocalModel
     @ObservationIgnored private let choice: VendorChoice
     @ObservationIgnored private var download: Task<Void, Never>?
     /// Whether Parakeet stands in for the chosen vendor right now.
     @ObservationIgnored private let standsIn: @MainActor () -> Bool
 
-    init(engine: any LocalModel, choice: VendorChoice, standsIn: @escaping @MainActor () -> Bool = { false }) {
+    init(
+        engine: any LocalModel, choice: VendorChoice, styles: StyleChoice? = nil,
+        standsIn: @escaping @MainActor () -> Bool = { false }
+    ) {
         self.engine = engine
+        self.styles = styles
         self.choice = choice
         self.standsIn = standsIn
         status = choice.ready.contains(.parakeet) ? .ready : .off
@@ -73,6 +80,7 @@ final class ParakeetModel {
             defer { download = nil }
             if Task.isCancelled {
                 try? await engine.delete()
+                styles?.reset()
                 status = .off
             } else if let failure {
                 status = .failed("The download did not finish. \(failure)")
@@ -95,6 +103,7 @@ final class ParakeetModel {
         } catch {
             status = .failed("Parakeet could not be deleted. \(error.localizedDescription)")
         }
+        styles?.reset()
     }
 
     /// Keeps the model in memory only while it is the vendor in use, or stands in for it.

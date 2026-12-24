@@ -111,7 +111,8 @@ final class AcknowledgementsWindow: NSWindow {
 
     static var text: String {
         let model = "Parakeet Ultra, the model that transcribes on your Mac, is by NVIDIA and Moondream, under the "
-            + "Creative Commons Attribution 4.0 license: https://huggingface.co/moondream/parakeet-ultra"
+            + "Creative Commons Attribution 4.0 license: https://huggingface.co/moondream/parakeet-ultra\n\n"
+            + "Parakeet Quill, its writing styles, is made from it for SpillQuill, under the same license: https://huggingface.co/joanfabregat/parakeet-quill"
         guard let folder = Bundle.main.resourceURL?.appending(path: "Licenses"),
               let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])
         else { return model }

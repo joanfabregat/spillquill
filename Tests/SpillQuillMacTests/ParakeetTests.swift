@@ -1,4 +1,5 @@
 import Foundation
+import ParakeetCore
 import Synchronization
 import Testing
 import SpillQuillCore
@@ -94,6 +95,45 @@ struct ParakeetTests {
         #expect(await eventually { model.status == .off && !model.isBusy })
         #expect(engine.calls.withLock { $0 }.contains("delete"))
         #expect(choice.ready == [.openAI])
+    }
+
+    /// Files of the right size, so that nothing is downloaded.
+    private func fill(_ folder: URL, with source: ModelSource) throws {
+        for file in source.files {
+            let place = folder.appending(path: file.path)
+            try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: place.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: place)
+            try handle.truncate(atOffset: UInt64(file.size))
+            try handle.close()
+        }
+    }
+
+    @Test(arguments: [false, true]) func forgetsTheStyleWithTheModel(cancels: Bool) async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "models-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let runner = ParakeetEngine(directory: directory).runner
+        try fill(runner.folder, with: .ultra)
+        try fill(runner.folder(of: .casual), with: WritingStyle.casual.source)
+        let styles = StyleChoice(runner: runner, defaults: storage.defaults)
+        #expect(styles.current == nil)
+        styles.choose(.casual)
+        #expect(styles.current == .casual)
+        #expect(StyleChoice(runner: runner, defaults: storage.defaults).current == .casual)
+
+        let engine = FakeModel { try await Task.sleep(for: .seconds(60)) }
+        let choice = VendorChoice(ready: cancels ? [.openAI] : [.openAI, .parakeet], defaults: storage.defaults)
+        let model = ParakeetModel(engine: engine, choice: choice, styles: styles)
+        if cancels {
+            model.turnOn()
+            #expect(await eventually { engine.calls.withLock { $0 } == ["download"] })
+            model.cancel()
+        } else {
+            await model.remove()
+        }
+        #expect(await eventually { model.status == .off })
+        #expect(styles.current == nil)
+        #expect(StyleChoice(runner: runner, defaults: storage.defaults).current == nil)
     }
 
     @Test func leavesMemoryWhenAnotherVendorIsChosen() async {

@@ -30,7 +30,9 @@ struct ModelStore: Sendable {
     let folder: URL
     let source: ModelSource
     /// Downloads to a temporary file, and says how many bytes there are so far. Replaced in tests.
-    var fetch: Fetch = { try await Download.file($0, progress: $1) }
+    var fetch: Fetch = online
+
+    static let online: Fetch = { try await Download.file($0, progress: $1) }
 
     var isComplete: Bool { source.files.allSatisfy(isThere) }
 

@@ -16,6 +16,8 @@ SpillQuill is in beta. Expect rough edges, and please [report them](../../issues
 
 If you use an online service and have also downloaded Parakeet, Parakeet takes over when the connection is gone, one dictation at a time, until the service can be reached again. The menu says "Offline" while that is the case.
 
+Parakeet can also write in two other styles. **Casual** gives a single short sentence no final period. **Formal** writes shortened words in full, such as "I am going to" for "I'm gonna". Choose one under **Speech to Text**, in Parakeet's details. Each is a small extra download.
+
 There is no SpillQuill account, server or subscription.
 
 ## Install
@@ -67,7 +69,7 @@ That is the full edition, as on GitHub. It is not sandboxed: with the Accessibil
 
 ## Credits
 
-Parakeet Ultra is by NVIDIA and Moondream ([CC BY 4.0](https://huggingface.co/moondream/parakeet-ultra)), and runs with our own code on Core ML. It was converted with [möbius](https://github.com/FluidInference/mobius), and what the makers of [FluidAudio](https://github.com/FluidInference/FluidAudio) wrote down about Parakeet helped a lot.
+Parakeet Ultra is by NVIDIA and Moondream ([CC BY 4.0](https://huggingface.co/moondream/parakeet-ultra)), and runs with our own code on Core ML. It was converted with [möbius](https://github.com/FluidInference/mobius), and what the makers of [FluidAudio](https://github.com/FluidInference/FluidAudio) wrote down about Parakeet helped a lot. Its writing styles are our own [Parakeet Quill](https://huggingface.co/joanfabregat/parakeet-quill) (CC BY 4.0), trained from Parakeet Ultra with speech from [YODAS-Granary](https://huggingface.co/datasets/espnet/yodas-granary) (CC BY 3.0).
 
 ## License
 

@@ -66,22 +66,39 @@ Times each word was spelled right:
 
 ### Styles
 
-A style is another decoder and joint for the same encoder: 36.3 MB, or 33.4 MB zipped. The layer after the encoder, `encoder_projector`, is part of the joint. `ParakeetRunner.use(style:)` takes the folder. The first dictation in a style takes about 0.08 s longer, and going back and forth after that takes no time that we could measure.
+A style is another decoder and joint for the same encoder: 36.3 MB, or 33.4 MB zipped. The layer after the encoder, `encoder_projector`, is part of the joint. The first dictation in a style takes about 0.08 s longer, and going back and forth after that takes no time that we could measure.
 
-First trained versions, on the Mac. In brackets, the same weights on a GPU, which hears each recording whole.
+`WritingStyle` names a style and its files, `ParakeetRunner.download` fetches it into `styles` in the model's folder, and `use(style:)` takes that folder. If a style is missing or broken, the engine writes in the standard one, and `styleFailed` says so. The apps offer the ones listed in `StyleOption`.
+
+Casual is the sixth version we trained and Formal the seventh. Both are published as [Parakeet Quill](https://huggingface.co/joanfabregat/parakeet-quill). "Do not" for "don't" counts as an error here, so Formal looks worse than it hears. On the Mac, on the Neural Engine. In brackets, the same weights on a GPU, which hears each recording whole.
 
 | | Standard | Casual | Formal |
 |---|---:|---:|---:|
-| Word errors, the 100 recordings of ACCURACY.md | 4.1% (4.2%) | 4.3% (4.3%) | 5.1% (5.2%) |
-| Word errors, 88 long recordings, English | 2.7% (3.6%) | 2.7% (3.6%) | 4.0% (4.9%) |
-| Word errors, 88 long recordings, French | 4.6% (3.6%) | 4.5% (3.7%) | 4.8% (4.0%) |
-| Short statements that end with a period | 52 of 56 (56) | 0 of 56 (0) | 53 of 56 (55) |
-| Short questions that keep their ? | 16 of 16 (16) | 14 of 16 (14) | 16 of 16 (16) |
+| Word errors, the 100 recordings of ACCURACY.md | 4.1% (4.2%) | 3.9% (4.1%) | 5.3% (5.3%) |
+| Word errors, very short messages, French (41 words, two voices) | 14.6% (17.1%) | 15.9% (17.1%) | 12.2% (17.1%) |
+| Word errors, 88 long recordings, English | 2.7% (3.6%) | 2.6% (3.5%) | 4.3% (5.1%) |
+| Word errors, 88 long recordings, French | 4.6% (3.6%) | 4.6% (3.8%) | 4.9% (4.0%) |
+| Words missing, long recordings, English / French | 10 / 54 (3 / 44) | 11 / 47 (2 / 44) | 11 / 56 (1 / 69) |
+| Longest run of missing words, English / French | 1 / 6 (1 / 5) | 1 / 2 (1 / 2) | 1 / 6 (1 / 24) |
+| Short statements that end with a period | 52 of 56 (56) | 0 of 56 (0) | 54 of 56 (56) |
+| Short questions that keep their ? | 16 of 16 (16) | 15 of 16 (14) | 16 of 16 (16) |
+| Short exclamations that keep their ! | 0 of 8 (2) | 0 of 8 (1) | 1 of 8 (3) |
 | Long texts of the short set that end with a period | 25 of 25 (25) | 25 of 25 (25) | 25 of 25 (25) |
 | Long recordings that end with a period | 88 of 88 (88) | 87 of 88 (88) | 88 of 88 (88) |
-| Long recordings with 45 words or more without a . ? or ! | 2 (0) | 6 (0) | 0 (0) |
+| Long recordings with 45 words or more without a . ? or ! | 2 (0) | 1 (0) | 0 (0) |
 
-Casual writes a single sentence as a short message, without a final period. A long recording used to be cut so that its last sentence could be on its own, and 4 of 88 lost their period. Now the last piece is at least 10 s. Casual also writes some pieces of long recordings without any punctuation, which only training can change.
+Real speech, 1,200 recordings from YODAS-Granary that were kept out of the training. The short messages are the single sentences of up to 20 words that the unmodified model ends with a period.
+
+| | Standard | Casual |
+|---|---:|---:|
+| Short messages that end with a period, first 600 | 228 of 229 (229) | 15 of 229 (12) |
+| Short messages that end with a period, other 600 | 223 of 223 (223) | 24 of 223 (27) |
+| Word errors, first 600, English / French | 0.4% / 1.2% | 0.7% / 1.7% |
+| Word errors, other 600, English / French | 0.6% / 0.6% | 1.3% / 1.1% |
+
+These word errors count from the text of the unmodified model on the GPU, so they favour the standard style, and only show how much changes. We wanted casual to stay within 0.5 points of standard. In English, the other 600 are at 0.7. We read those differences: most are an "um" left out, another spelling of a name, or words found by listening again to a gap. So we accepted it.
+
+About 9% of real short messages still get their period. Casual writes a single sentence as a short message. A long recording used to be cut so that its last sentence could be on its own, and 4 of 88 lost their period. Now the last piece is at least 10 s, and 1 does.
 
 ### Memory
 
