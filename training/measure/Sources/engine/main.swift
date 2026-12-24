@@ -47,6 +47,8 @@ for line in try String(contentsOf: recordings.appending(path: "list.tsv"), encod
     let columns = line.split(separator: "\t").map(String.init)
     var text = ""
     let time = try await clock.measure { text = try await runner.transcribe(fileAt: recordings.appending(path: columns[0]), keywords: keywords) }
+    // The engine then wrote in the standard style, which would be measured instead.
+    if await runner.styleFailed { print("The style does not work"); exit(1) }
     times[columns[1], default: []].append(time / .seconds(1))
     output += "\(columns[0])\t\(text.split(whereSeparator: \.isWhitespace).joined(separator: " "))\n"
 }

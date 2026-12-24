@@ -1,4 +1,5 @@
 import Observation
+import ParakeetCore
 import SwiftUI
 import SpillQuillCore
 
@@ -251,6 +252,7 @@ private struct ParakeetDetails: View {
             case .preparing:
                 ProgressView("Preparing for this Mac. This can take a few minutes.").controlSize(.small)
             case .ready:
+                if let styles = model.styles { StyleSettings(styles: styles) }
                 HStack {
                     Toggle("Leave out fillers such as “uh”", isOn: Binding(
                         get: { settings.leavesOutFillers }, set: { settings.setLeavesOutFillers($0) }
@@ -265,11 +267,97 @@ private struct ParakeetDetails: View {
             Link("Parakeet Ultra by NVIDIA and Moondream, CC BY 4.0",
                  destination: URL(string: "https://huggingface.co/moondream/parakeet-ultra")!)
                 .font(.callout)
+            Link("Writing styles: Parakeet Quill, CC BY 4.0", destination: URL(string: "https://huggingface.co/joanfabregat/parakeet-quill")!)
+                .font(.callout)
         }
         .confirmationDialog("Remove Parakeet?", isPresented: $model.asksToRemove) {
             Button("Remove", role: .destructive) { Task { await model.remove() } }
         } message: {
             Text("The download is deleted from this Mac. " + choice.messageAfterRemoving(.parakeet))
+        }
+    }
+}
+
+/// How Parakeet writes. Its own style is always there, the others are small downloads.
+private struct StyleSettings: View {
+    let styles: StyleChoice
+    @State private var asksToRemove = false
+    @State private var removing: StyleOption?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Writing style")
+            VStack(spacing: 0) {
+                ForEach(StyleOption.all) { option in
+                    if option.style != nil { Divider() }
+                    row(option).padding(.horizontal, 10).padding(.vertical, 8)
+                }
+            }
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
+        }
+        .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: $asksToRemove, presenting: removing?.style) { style in
+            Button("Remove", role: .destructive) { Task { await styles.remove(style) } }
+        } message: { style in
+            Text("The download is deleted from this Mac." + (styles.current == style ? " Parakeet goes back to Standard." : ""))
+        }
+    }
+
+    private func row(_ option: StyleOption) -> some View {
+        let isCurrent = styles.current == option.style
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Button { styles.choose(option.style) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: isCurrent ? "largecircle.fill.circle" : "circle")
+                            .foregroundStyle(isCurrent ? Color.accentColor : .secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(option.title)
+                                Text(option.note).font(.callout).foregroundStyle(.secondary)
+                            }
+                            Text(option.example).font(.callout).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(option.title) writing style")
+                .accessibilityValue("\(option.note), for example: \(option.example)")
+                .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                if let style = option.style { button(style, option) }
+            }
+            if let style = option.style { details(style).padding(.leading, 24) }
+        }
+    }
+
+    @ViewBuilder private func button(_ style: WritingStyle, _ option: StyleOption) -> some View {
+        switch styles.status(of: style) {
+        case .missing:
+            Button("Download, \(style.source.size.formatted(.byteCount(style: .file)))") { styles.download(style) }
+                .accessibilityLabel("Download \(option.title), \(style.source.size.formatted(.byteCount(style: .file)))")
+        case .downloading:
+            Button("Cancel") { styles.cancel(style) }.accessibilityLabel("Cancel the download of \(option.title)")
+        case .failed:
+            Button("Try Again") { styles.download(style) }.accessibilityLabel("Try to download \(option.title) again")
+        case .unusable:
+            Button("Download Again") { styles.download(style) }.accessibilityLabel("Download \(option.title) again")
+        case .ready:
+            Button("Remove…", role: .destructive) { (removing, asksToRemove) = (option, true) }
+                .accessibilityLabel("Remove \(option.title)…")
+        }
+    }
+
+    @ViewBuilder private func details(_ style: WritingStyle) -> some View {
+        switch styles.status(of: style) {
+        case .downloading(let fraction):
+            let part = min(max(fraction, 0), 1)
+            ProgressView(value: part).accessibilityLabel("Downloading")
+            NoteText("Downloading, \(part.formatted(.percent.precision(.fractionLength(0))))."
+                + (styles.next == style ? " Used once it is ready." : ""))
+        case .failed(let message): ErrorText(message: message)
+        case .unusable: ErrorText(message: "This style does not work, so Parakeet writes in Standard.")
+        case .missing, .ready: EmptyView()
         }
     }
 }
