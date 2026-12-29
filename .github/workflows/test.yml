@@ -49,13 +49,6 @@ jobs:
             ${{ matrix.scratch }}/repositories
             ${{ matrix.scratch }}/workspace-state.json
           key: packages-${{ matrix.edition }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
-      - name: Cache SwiftPM SDK modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ matrix.scratch }}/arm64-apple-macosx/debug/ModuleCache
-            ParakeetCore/.build/arm64-apple-macosx/debug/ModuleCache
-          key: swift-modules-v1-${{ runner.arch }}-${{ matrix.edition }}-${{ hashFiles('.github/workflows/test.yml') }}-${{ hashFiles('Package.swift', 'Package.resolved', 'ParakeetCore/Package.swift', 'ParakeetCore/Package.resolved') }}
       - run: scripts/test.sh
       - name: Try the packaging, without signing
         run: ${{ matrix.package }}
