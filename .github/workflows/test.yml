@@ -49,6 +49,13 @@ jobs:
             ${{ matrix.scratch }}/repositories
             ${{ matrix.scratch }}/workspace-state.json
           key: packages-${{ matrix.edition }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
+      - name: Cache SwiftPM SDK modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ matrix.scratch }}/arm64-apple-macosx/debug/ModuleCache
+            ParakeetCore/.build/arm64-apple-macosx/debug/ModuleCache
+          key: swift-modules-v1-${{ runner.arch }}-${{ matrix.edition }}-${{ hashFiles('.github/workflows/test.yml') }}-${{ hashFiles('Package.swift', 'Package.resolved', 'ParakeetCore/Package.swift', 'ParakeetCore/Package.resolved') }}
       - run: scripts/test.sh
       - name: Try the packaging, without signing
         run: ${{ matrix.package }}
@@ -70,7 +77,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Unsigned CI only. Xcode validates entries by compiler inputs; never restore a built app.
+      - name: Configure Xcode compilation cache
+        id: compiler
+        run: |
+          echo "build=$(xcodebuild -version | awk '/Build version/ { print $3 }')" >> "$GITHUB_OUTPUT"
+          {
+            echo 'COMPILATION_CACHE_ENABLE_CACHING = YES'
+            echo "COMPILATION_CACHE_CAS_PATH = $RUNNER_TEMP/CompilationCache.noindex"
+          } > "$RUNNER_TEMP/ci-cache.xcconfig"
+
+      - name: Cache Xcode compilation results
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/CompilationCache.noindex
+          key: ios-cas-v1-${{ runner.arch }}-${{ steps.compiler.outputs.build }}-${{ hashFiles('Package.swift', 'Package.resolved', 'ParakeetCore/Package.swift', 'ParakeetCore/Package.resolved', 'ios/Package.resolved', 'ios/**/*.pbxproj', 'ios/project.yml') }}
       - name: Build, without signing
+        env:
+          XCODE_XCCONFIG_FILE: ${{ runner.temp }}/ci-cache.xcconfig
         run: scripts/package-ios.sh 0.0.0
 
   scripts:
