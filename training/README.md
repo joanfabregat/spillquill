@@ -20,7 +20,7 @@ The test recordings are never used for training.
 3. `train.py` teaches one style to the parts that write (projector, decoder and joint). The encoder stays the same, so a style is a file of 73 MB. `pieces.py` splits the texts, because the tokenizer in Transformers loses the space before a number.
 4. `transcribe.py --style` listens with a style. `score_styles.py`, `score.py` and `score_long.py` compare it with the unmodified model. `long.py` makes the long recordings.
 
-`NAME`, `STEPS` and the other settings are at the top of `styles.sh`. Casual was trained with `STEPS=6000 MARKED=8 SHORT=2`, Formal with `STEPS=8000 RATE=2e-4`, both with a second batch from `prepare.py styles/more more` as `MORE`.
+`NAME`, `STEPS` and the other settings are at the top of `styles.sh`. Casual was trained with `STEPS=6000 MARKED=8 SHORT=2`, Formal with `STEPS=8000 RATE=2e-4`, both with a second batch from `prepare.py styles/more more` as `MORE`. The published Formal is the average of that version and a second one, trained for 12,000 steps with about 24,600 more recordings of informal speech, whose texts are not published yet.
 
 `fleurs.py` measures word errors on [FLEURS](https://huggingface.co/datasets/google/fleurs), people reading, which anyone can download. `transcribe.py --int8` rounds the encoder to 8 bits, as in the app.
 
