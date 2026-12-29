@@ -11,13 +11,17 @@ public actor ParakeetRunner {
     public nonisolated let folder: URL
     private let store: ModelStore
     private let model: Loader<CoreMLModel>
-    private var style: URL?
-    /// Those of the style, once loaded.
-    private var parts: WritingParts?
+    private let style = ChosenStyle { try await WritingParts(folder: $0) }
+    private let fetch: ModelStore.Fetch
 
     public init(directory: URL, source: ModelSource) {
+        self.init(directory: directory, source: source, fetch: ModelStore.online)
+    }
+
+    init(directory: URL, source: ModelSource, fetch: @escaping ModelStore.Fetch) {
+        self.fetch = fetch
         folder = directory.appending(path: "parakeet-ultra-long", directoryHint: .isDirectory)
-        store = ModelStore(folder: folder, source: source)
+        store = ModelStore(folder: folder, source: source, fetch: fetch)
         model = Loader { [folder] in
             try await CoreMLModel(folder: folder, on: .neuralEngine)
         } standIn: { [folder] in
@@ -44,43 +48,73 @@ public actor ParakeetRunner {
     /// Loads the model into memory, so that the first dictation does not wait for it.
     public func prepare() async {
         _ = try? await model.soonest()
-        _ = try? await styleParts()
+        await style.prepare()
     }
 
     /// Gives the memory back. A transcription that is still running keeps its model until it ends.
     public func unload() async {
-        parts = nil
+        await style.unload()
         await model.unload()
     }
 
+    /// Deletes the model, and the styles with it.
     public func delete() async throws {
+        await use(style: nil)
         await unload()
         try store.delete()
     }
 
-    /// Writes in another style from the next recording on, or in the model's own with nil. The folder holds the style's
-    /// Decoder.mlmodelc and JointDecisionv3.mlmodelc. The next recording loads them, or `prepare` before that.
-    public func use(style folder: URL?) {
-        guard folder != style else { return }
-        (style, parts) = (folder, nil)
+    // MARK: - Styles
+
+    /// Inside the model's folder, because a style is of no use without the model.
+    public nonisolated func folder(of style: WritingStyle) -> URL {
+        folder.appending(path: "styles/\(style.name)", directoryHint: .isDirectory)
     }
+
+    public nonisolated func isDownloaded(_ style: WritingStyle) -> Bool { store(of: style).isComplete }
+
+    /// Downloads what is missing of a style. The model itself has to be there already.
+    public func download(_ style: WritingStyle, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
+        guard isDownloaded else { throw Failure.model }
+        // The model may be deleted meanwhile, which has to delete its styles too.
+        defer { if !isDownloaded { try? store(of: style).delete() } }
+        try await store(of: style).download(progress: progress)
+        guard isDownloaded else { throw Failure.model }
+    }
+
+    /// Deletes a style. If it was in use, the model writes in its own again.
+    public func delete(_ style: WritingStyle) async throws {
+        if await self.style.folder == folder(of: style) { await use(style: nil) }
+        try store(of: style).delete()
+    }
+
+    /// Writes in another style from the next recording on, or in the model's own with nil. The folder is that of a
+    /// `WritingStyle`, and holds Decoder.mlmodelc and JointDecisionv3.mlmodelc. The next recording loads them, or
+    /// `prepare` before that.
+    public func use(style folder: URL?) async { await style.use(folder) }
+
+    /// Whether the chosen style is missing or broken, so that the last recording was written in the model's own.
+    public var styleFailed: Bool { get async { await style.failed } }
+
+    /// Called each time `styleFailed` changes.
+    func onStyleProblem(_ call: @escaping @Sendable () -> Void) async { await style.watch(call) }
+
+    private nonisolated func store(of style: WritingStyle) -> ModelStore {
+        ModelStore(folder: folder(of: style), source: style.source, fetch: fetch)
+    }
+
+    // MARK: - Transcribing
 
     /// The text in a recording, empty when there is none. The model finds out the language by itself.
     public func transcribe(fileAt url: URL, keywords: [String] = []) async throws -> String {
         try Task.checkCancellation()
         guard isDownloaded else { throw Failure.model }
-        var model = try await model.soonest()
-        if let parts = try await styleParts() { model.parts = parts }
-        return try await Self.text(in: url, keywords: keywords, model: model)
-    }
-
-    private func styleParts() async throws -> WritingParts? {
-        guard let style else { return nil }
-        if let parts { return parts }
-        let loaded = try await WritingParts(folder: style)
-        // Another style may have been chosen meanwhile.
-        if self.style == style { parts = loaded }
-        return loaded
+        let model = try await model.soonest()
+        return try await style.text { parts in
+            var model = model
+            if let parts { model.parts = parts }
+            return try await Self.text(in: url, keywords: keywords, model: model)
+        }
     }
 
     /// Outside the actor, so that it can be asked other things meanwhile.

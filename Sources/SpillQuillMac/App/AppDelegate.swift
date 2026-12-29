@@ -1,4 +1,5 @@
 import AppKit
+import ParakeetCore
 import SpillQuillCore
 
 /// Creates the parts of the app and connects them.
@@ -104,7 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let vendors = VendorChoice(ready: readyVendors(keyStores: keyStores, settings: settings, engine: engine))
         let fallback = ParakeetFallback(choice: vendors)
         let parakeet = ParakeetEngine.isSupported
-            ? ParakeetModel(engine: engine, choice: vendors, standsIn: { fallback.isActive }) : nil
+            ? ParakeetModel(
+                engine: engine, choice: vendors, styles: StyleChoice(runner: engine.runner, defaults: .standard),
+                standsIn: { fallback.isActive }
+            ) : nil
         let transcribers = makeTranscribers(keyStores: keyStores, settings: settings, engine: engine)
         let history = HistoryStore(
             directory: directory.appending(path: "History", directoryHint: .isDirectory),

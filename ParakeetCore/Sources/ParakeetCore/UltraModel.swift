@@ -4,7 +4,7 @@ extension ModelSource {
     /// Parakeet Ultra for pieces of 15 and 30 seconds, made with training/measure/convert.
     ///
     /// The address names one exact version, so that a later change to the page cannot change what the app downloads.
-    public static let ultra = ModelSource(folder: URL(string: "https://huggingface.co/joanfabregat/parakeet-ultra-coreml/resolve/83f726cef2de0aec995c7ec5b95b93a48656a39b")!, files: [
+    public static let ultra = ModelSource(folder: URL(string: "https://huggingface.co/joanfabregat/parakeet-quill/resolve/9806bd76bcf76a5bfa6642090b32ec928df1650d/coreml")!, files: [
         File(path: "Decoder.mlmodelc/analytics/coremldata.bin", size: 243, sha256: "8ae494580b64189c9330f2a18a6628b95f6b7fae2584fd341aa3df055feb8f34"),
         File(path: "Decoder.mlmodelc/coremldata.bin", size: 566, sha256: "bf807a0e7001196d8d87fe7d500f3793b5f6d964d2a1a4879733b42011555efd"),
         File(path: "Decoder.mlmodelc/metadata.json", size: 3430, sha256: "03e54b0ed252101f72d8a16e39a112db146e21d8e9651d35ee955c0d4ce22890"),

@@ -15,6 +15,7 @@ SpillQuill shows how accurate each engine was in a test we ran in December 2026.
 - Seven short texts, four in English and three in French: a server problem, a meeting with names and dates, a medical note with a drug name and a blood pressure, and instructions for a programmer.
 - Spoken by the computer voices that come with macOS, four for English and three for French.
 - Most have noise added: a fan, a low rumble, or another voice talking in the background. A quarter are clean.
+- [`scripts/make-benchmark-recordings.swift`](../scripts/make-benchmark-recordings.swift) makes them again on a Mac. It was rewritten after the test, so the noise is of the same kind but not identical.
 
 ## How we scored them
 

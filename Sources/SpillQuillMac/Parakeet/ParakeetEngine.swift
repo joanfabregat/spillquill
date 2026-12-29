@@ -4,7 +4,7 @@ import SpillQuillCore
 
 /// Runs the Parakeet speech model on this Mac, mostly on the Neural Engine. Nothing is sent anywhere.
 struct ParakeetEngine: Transcribing {
-    private let runner: ParakeetRunner
+    let runner: ParakeetRunner
     /// What earlier versions of the app downloaded. This engine cannot use it.
     private let oldFolder: URL
 

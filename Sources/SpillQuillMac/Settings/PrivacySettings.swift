@@ -11,8 +11,8 @@ struct PrivacySettings: View {
         Form {
             Section("What leaves your Mac") {
                 if vendor == .parakeet {
-                    Text("Not your dictations: Parakeet transcribes them on this Mac. Only its download comes from "
-                        + "the internet.")
+                    Text("Not your dictations: Parakeet transcribes them on this Mac. Only its model and writing styles "
+                        + "are downloaded from the internet.")
                 } else {
                     Text("When you stop a dictation, its audio, your languages and your personal dictionary are sent to "
                         + "\(vendor?.name ?? "the service you choose") with your own key"

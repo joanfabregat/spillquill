@@ -42,9 +42,13 @@ struct RealModelTests {
         // The style stays chosen when the memory is given back.
         await runner.unload()
         #expect(try await runner.transcribe(fileAt: recording) == styled)
+        #expect(await !runner.styleFailed)
+        // Without the style, the model writes in its own.
         await runner.use(style: style.appending(path: "missing"))
-        await #expect(throws: (any Error).self) { try await runner.transcribe(fileAt: recording) }
+        #expect(try await runner.transcribe(fileAt: recording) == standard)
+        #expect(await runner.styleFailed)
         await runner.use(style: nil)
+        #expect(await !runner.styleFailed)
         #expect(try await runner.transcribe(fileAt: recording) == standard)
     }
 }
