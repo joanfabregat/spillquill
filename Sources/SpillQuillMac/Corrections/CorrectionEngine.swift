@@ -5,8 +5,8 @@ import SpillQuillCore
 extension ModelSource {
     /// SpillCheck 0.8B, our own model, compressed to 4 bits for Core AI.
     static let spillCheck = ModelSource(
-        // The checksums make sure that these are the files we tested, whatever the page has.
-        folder: URL(string: "https://huggingface.co/joanfabregat/spillcheck-0.8b/resolve/main/coreai")!,
+        // The address names a commit, so that the files behind it never change.
+        folder: URL(string: "https://huggingface.co/joanfabregat/spillcheck-0.8b/resolve/9eb00b7c0f9dbcc5b5ab9fa4d2778de08f8893de/coreai")!,
         files: [
             .init(
                 path: "SpillCheck-0.8B.aimodel/main.mlirb", size: 475_771_697,
