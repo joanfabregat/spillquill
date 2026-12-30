@@ -18,6 +18,10 @@ public struct GeminiTranscriber: Transcribing {
     }
 
     public func transcribe(fileAt url: URL, options: TranscriptionOptions) async throws -> String {
+        try await transcription(fileAt: url, options: options).text
+    }
+
+    public func transcription(fileAt url: URL, options: TranscriptionOptions) async throws -> Transcription {
         try Task.checkCancellation()
         let key = try connection.usableKey()
         let size = try VendorConnection.fileSize(of: url, limit: Self.maximumFileSize)
@@ -32,7 +36,8 @@ public struct GeminiTranscriber: Transcribing {
             throw TranscriptionError.invalidAPIKey
         }
         try VendorConnection.check(status)
-        return try VendorConnection.speech(Self.text(in: data))
+        // Google names the language only for single words with their times, which SpillQuill does not ask for.
+        return Transcription(text: try VendorConnection.speech(Self.text(in: data)))
     }
 
     public static func test(key: String) async throws {

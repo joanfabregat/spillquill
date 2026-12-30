@@ -24,20 +24,33 @@ public struct ModelSource: Codable, Equatable, Sendable {
 }
 
 /// The model on this device's disk.
-struct ModelStore: Sendable {
-    typealias Fetch = @Sendable (URL, @escaping @Sendable (Int64) -> Void) async throws -> URL
+public struct ModelStore: Sendable {
+    public typealias Fetch = @Sendable (URL, @escaping @Sendable (Int64) -> Void) async throws -> URL
 
-    let folder: URL
+    public let folder: URL
     let source: ModelSource
     /// Downloads to a temporary file, and says how many bytes there are so far. Replaced in tests.
-    var fetch: Fetch = online
+    var fetch: Fetch
 
-    static let online: Fetch = { try await Download.file($0, progress: $1) }
+    public static let online: Fetch = { try await Download.file($0, progress: $1) }
 
-    var isComplete: Bool { source.files.allSatisfy(isThere) }
+    public init(folder: URL, source: ModelSource, fetch: @escaping Fetch = online) {
+        (self.folder, self.source, self.fetch) = (folder, source, fetch)
+    }
+
+    public var isComplete: Bool { source.files.allSatisfy(isThere) }
+
+    /// Creates the folder, and keeps it out of the user's backups: the model can always be downloaded again.
+    public func createFolder() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var excluded = folder
+        try? excluded.setResourceValues(values)
+    }
 
     /// Downloads what is missing, so that an interrupted download goes on with the next file.
-    func download(progress: @escaping @Sendable (Double) -> Void) async throws {
+    public func download(progress: @escaping @Sendable (Double) -> Void) async throws {
         var done: Int64 = 0
         for file in source.files {
             if !isThere(file) {
@@ -57,7 +70,7 @@ struct ModelStore: Sendable {
         }
     }
 
-    func delete() throws {
+    public func delete() throws {
         do { try FileManager.default.removeItem(at: folder) } catch CocoaError.fileNoSuchFile {}
     }
 

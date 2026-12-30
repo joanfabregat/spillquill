@@ -11,6 +11,8 @@ public struct Transcript: Codable, Identifiable, Equatable, Sendable {
     public let parts: [String]?
     /// Where it was dictated, when that was not this device's own app. Nil in transcripts saved before this was kept.
     public let device: Device?
+    /// The text before `TextCorrector` changed it. Nil when it did not.
+    public let original: String?
 
     /// Another device that hands its texts to this one.
     public enum Device: String, Codable, Sendable {
@@ -18,22 +20,26 @@ public struct Transcript: Codable, Identifiable, Equatable, Sendable {
     }
 
     public init(
-        id: UUID = UUID(), text: String, createdAt: Date = Date(), vendor: Vendor? = nil, device: Device? = nil
+        id: UUID = UUID(), text: String, createdAt: Date = Date(), vendor: Vendor? = nil, device: Device? = nil,
+        original: String? = nil
     ) {
         self.id = id
         self.text = text
         self.createdAt = createdAt
         self.vendor = vendor
         self.device = device
+        self.original = original
         parts = nil
     }
 
     /// A text made of several dictations, joined with a space.
     public init(
-        id: UUID = UUID(), parts: [String], createdAt: Date = Date(), vendor: Vendor? = nil, device: Device? = nil
+        id: UUID = UUID(), parts: [String], createdAt: Date = Date(), vendor: Vendor? = nil, device: Device? = nil,
+        original: String? = nil
     ) {
         self.id = id
         self.device = device
+        self.original = original
         let parts = parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         text = parts.joined(separator: " ")
         self.createdAt = createdAt

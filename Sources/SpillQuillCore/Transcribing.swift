@@ -3,7 +3,7 @@ import Foundation
 public protocol Transcribing: Sendable {
     /// Returns the raw transcript. Throws `TranscriptionError`, or `CancellationError` when cancelled.
     func transcribe(fileAt url: URL, options: TranscriptionOptions) async throws -> String
-    /// The raw transcript, and the vendor that made it when that is known.
+    /// The raw transcript, with the vendor and the languages when those are known.
     func transcription(fileAt url: URL, options: TranscriptionOptions) async throws -> Transcription
 }
 
@@ -18,10 +18,19 @@ public struct Transcription: Equatable, Sendable {
     public let text: String
     /// Nil when the transcriber does not know.
     public let vendor: Vendor?
+    /// What the vendor says was spoken, as two-letter codes such as "en". Empty when it does not say.
+    public let languages: [String]
 
-    public init(text: String, vendor: Vendor?) {
+    /// - Parameter languages: codes such as "en" or "en-US".
+    public init(text: String, vendor: Vendor? = nil, languages: [String] = []) {
         self.text = text
         self.vendor = vendor
+        self.languages = languages.compactMap { Locale.Language(identifier: $0).languageCode?.identifier }
+            .withoutDuplicates()
+    }
+
+    func made(by vendor: Vendor) -> Transcription {
+        Transcription(text: text, vendor: vendor, languages: languages)
     }
 }
 

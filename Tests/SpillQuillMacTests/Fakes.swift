@@ -111,13 +111,20 @@ final class FakeProcessor: RecordingProcessing {
         self.log = log
     }
 
-    func process(_ recording: Recording) async throws -> Transcript {
+    /// Whether it corrects texts, which then takes until `finishCorrection` or `skipCorrection`.
+    var corrects = false
+    private var correction: CheckedContinuation<String?, Never>?
+
+    func process(_ recording: Recording, onCorrecting: @MainActor () -> Void) async throws -> Transcript {
         processed.append(recording)
         do {
             let transcript = try await withCheckedThrowingContinuation { waiting = $0 }
             recordings.discard(recording)
             log.events.append("saved")
-            return transcript
+            guard corrects else { return transcript }
+            onCorrecting()
+            guard let text = await withCheckedContinuation({ correction = $0 }) else { return transcript }
+            return Transcript(id: transcript.id, text: text, original: transcript.text)
         } catch {
             recordings.keepForRetry(recording)
             throw error
@@ -125,6 +132,13 @@ final class FakeProcessor: RecordingProcessing {
     }
 
     var isWaiting: Bool { waiting != nil }
+
+    func skipCorrection() { finishCorrection(nil) }
+
+    func finishCorrection(_ text: String?) {
+        correction?.resume(returning: text)
+        correction = nil
+    }
 
     func finish(_ result: Result<String, any Error>) {
         finish(transcript: result.map { Transcript(text: $0) })

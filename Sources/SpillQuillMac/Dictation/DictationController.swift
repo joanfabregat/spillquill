@@ -1,11 +1,13 @@
 import Foundation
 import SpillQuillCore
 
-/// Runs one dictation at a time: idle, recording, transcribing, then idle again.
+/// Runs one dictation at a time: idle, recording, transcribing, correcting if that is on, then idle again.
 @MainActor
 final class DictationController {
     enum State {
         case idle, askingPermission, recording, transcribing
+        /// The transcript is saved, and a language model is improving it.
+        case correcting
     }
 
     /// Where the text of a dictation goes.
@@ -101,7 +103,7 @@ final class DictationController {
         case .idle:
             requestedDestination = .cursor
             beginIfPossible()
-        case .transcribing: services.beep()
+        case .transcribing, .correcting: services.beep()
         case .askingPermission, .recording: break
         }
     }
@@ -111,7 +113,7 @@ final class DictationController {
         case .recording: finishRecording(stoppedEarly: false)
         // The key was released while the system question was still open.
         case .askingPermission: startsAfterPermission = false
-        case .idle, .transcribing: break
+        case .idle, .transcribing, .correcting: break
         }
     }
 
@@ -126,7 +128,7 @@ final class DictationController {
             startsAfterPermission.toggle()
         case .recording:
             finishRecording(stoppedEarly: false)
-        case .transcribing:
+        case .transcribing, .correcting:
             services.beep()
         }
     }
@@ -151,6 +153,12 @@ final class DictationController {
         state = .idle
     }
 
+    /// Stops waiting for the correction, and goes on with the text as it was transcribed.
+    func useOriginal() {
+        guard state == .correcting else { return }
+        services.processor.skipCorrection()
+    }
+
     /// Retries a failed recording. The result is copied, not pasted: the cursor has moved on since.
     func retry(_ recording: Recording) {
         guard state == .idle else { return services.beep() }
@@ -172,7 +180,7 @@ final class DictationController {
     /// Forgets failed recordings that nobody retried for an hour.
     func discardExpiredRecordings() {
         // One of them may be the recording that is being retried.
-        guard state != .transcribing else { return }
+        guard state != .transcribing, state != .correcting else { return }
         let before = services.recordings.pending.count
         services.recordings.discardExpired()
         if services.recordings.pending.count != before { onChange?() }
@@ -201,7 +209,8 @@ final class DictationController {
     func prepareToQuit() {
         startsAfterPermission = false
         switch state {
-        case .idle, .askingPermission: break
+        // While correcting, the transcript is in the history already.
+        case .idle, .askingPermission, .correcting: break
         case .recording: _ = keepRecordingForLater()
         case .transcribing:
             if let recording { services.recordings.keepForRetry(recording) }
@@ -356,9 +365,13 @@ final class DictationController {
         state = .transcribing
         services.cancelKey.arm { [weak self] in self?.cancelTranscription() }
         let chosen = services.vendor()
+        let useOriginal: @MainActor @Sendable () -> Void = { [weak self] in self?.useOriginal() }
         transcription = Task {
             do {
-                let transcript = try await services.processor.process(recording)
+                let transcript = try await services.processor.process(recording) {
+                    state = .correcting
+                    services.cancelKey.arm(useOriginal)
+                }
                 // After a cancellation the state belongs to the next dictation, which may have started already.
                 guard !Task.isCancelled else { return }
                 endTranscription()

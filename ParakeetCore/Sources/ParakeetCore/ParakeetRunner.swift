@@ -34,12 +34,7 @@ public actor ParakeetRunner {
     /// Downloads what is missing, then prepares the model for this device, which takes a while the first time.
     /// `progress` goes from 0 to 1, and is 1 while the model is being prepared.
     public func download(progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // Downloaded again when needed, so not worth a place in the user's backups.
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        var excluded = folder
-        try? excluded.setResourceValues(values)
+        try store.createFolder()
         try await store.download(progress: progress)
         try Task.checkCancellation()
         _ = try await model.best()

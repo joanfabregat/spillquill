@@ -101,7 +101,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let keySync = sync.map { sync in
             KeySync(stores: keyStores, settings: settings, engines: cloud, settingsSyncIsOn: { [weak sync] in sync?.isOn ?? false })
         }
-        let engine = ParakeetEngine(directory: directory.appending(path: "Models", directoryHint: .isDirectory))
+        let models = directory.appending(path: "Models", directoryHint: .isDirectory)
+        let engine = ParakeetEngine(directory: models)
+        let correctionEngine = makeCorrectionEngine(directory: models)
+        let corrections = correctionEngine.map { CorrectionModel(engine: $0, settings: settings) }
         let vendors = VendorChoice(ready: readyVendors(keyStores: keyStores, settings: settings, engine: engine))
         let fallback = ParakeetFallback(choice: vendors)
         let parakeet = ParakeetEngine.isSupported
@@ -130,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             processor: DictationProcessor(
                 transcriber: ChosenVendorTranscriber(choice: vendors, transcribers: transcribers, fallback: fallback),
                 settings: settings, history: history, recordings: recordings, usage: usage,
-                vendor: { vendors.current }
+                vendor: { vendors.current }, corrector: correctionEngine.map { TextCorrector(model: $0) }
             ),
             output: output,
             cancelKey: EscapeKey(hotKeys: hotKeys),
@@ -179,14 +182,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let icons = MenuBarIconChoice()
         let historyForm = HistoryForm(history: history)
         let settingsWindow = SettingsWindow(
-            settings: settings, history: historyForm, shortcut: shortcut, vendors: vendorSetup, sync: sync, keySync: keySync,
-            icons: icons, updates: updates, microphone: microphone, system: SystemStatus(),
+            settings: settings, history: historyForm, shortcut: shortcut, vendors: vendorSetup, corrections: corrections,
+            sync: sync, keySync: keySync, icons: icons, updates: updates, microphone: microphone, system: SystemStatus(),
             selectVendor: select, fix: { [weak self] in self?.fix($0) }
         )
         let windowModel = WindowModel(
             toggle: { [weak controller] in controller?.toggle(into: $0) },
             cancelRecording: { [weak controller] in controller?.cancel() },
             cancelTranscribing: { [weak controller] in controller?.cancelTranscription() },
+            useOriginal: { [weak controller] in controller?.useOriginal() },
             level: { [weak controller] in controller?.inputLevel ?? 0 },
             openSettings: { settingsWindow.show() }
         )
@@ -299,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if vendors.current == .parakeet { parakeet?.selectionChanged() }
+        corrections?.start()
         if let vendor = vendors.current, let keyStore = keyStores[vendor] {
             // macOS may ask the user to allow this after an update. Better now than in the middle of a dictation.
             Task.detached { _ = try? keyStore.read() }
@@ -313,6 +318,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.microsoftEndpoint.isEmpty { ready.remove(.microsoft) }
         if ParakeetEngine.isSupported, engine.isDownloaded { ready.insert(.parakeet) }
         return ready
+    }
+
+    /// Nil on Macs that cannot run it: Core AI is new in macOS 27, and the model needs Apple silicon.
+    private func makeCorrectionEngine(directory: URL) -> (any LocalModel & TextCompleting)? {
+        guard #available(macOS 27.2, *), ParakeetEngine.isSupported else { return nil }
+        return CorrectionEngine(directory: directory)
     }
 
     private func makeTranscribers(
@@ -357,7 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Keeps macOS from slowing the app down, or going to sleep, in the middle of a dictation.
     private func updateActivity() {
-        let isBusy = controller?.state == .recording || controller?.state == .transcribing
+        let isBusy = [.recording, .transcribing, .correcting].contains(controller?.state)
         if isBusy, activity == nil {
             activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Dictation")
         } else if !isBusy, let activity {

@@ -38,6 +38,10 @@ public struct MicrosoftTranscriber: Transcribing {
     }
 
     public func transcribe(fileAt url: URL, options: TranscriptionOptions) async throws -> String {
+        try await transcription(fileAt: url, options: options).text
+    }
+
+    public func transcription(fileAt url: URL, options: TranscriptionOptions) async throws -> Transcription {
         try Task.checkCancellation()
         let key = try connection.usableKey()
         guard let address = await Self.address(from: endpoint()) else { throw TranscriptionError.invalidEndpoint }
@@ -55,8 +59,17 @@ public struct MicrosoftTranscriber: Transcribing {
             struct Phrase: Decodable { let text: String }
             let combinedPhrases: [Phrase]
         }
-        let phrases = try? JSONDecoder().decode(Answer.self, from: data).combinedPhrases
-        return try VendorConnection.speech(phrases?.map(\.text).joined(separator: " "))
+        /// Read on its own, so that it can never cost the transcript.
+        struct Spoken: Decodable {
+            struct Phrase: Decodable { let locale: String? }
+            let phrases: [Phrase]
+        }
+        let decoder = JSONDecoder()
+        let phrases = try? decoder.decode(Answer.self, from: data).combinedPhrases
+        return Transcription(
+            text: try VendorConnection.speech(phrases?.map(\.text).joined(separator: " ")),
+            languages: (try? decoder.decode(Spoken.self, from: data))?.phrases.compactMap(\.locale) ?? []
+        )
     }
 
     public static func test(key: String, endpoint: String) async throws {

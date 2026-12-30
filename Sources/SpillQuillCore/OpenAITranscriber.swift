@@ -15,6 +15,10 @@ public struct OpenAITranscriber: Transcribing {
     }
 
     public func transcribe(fileAt url: URL, options: TranscriptionOptions) async throws -> String {
+        try await transcription(fileAt: url, options: options).text
+    }
+
+    public func transcription(fileAt url: URL, options: TranscriptionOptions) async throws -> Transcription {
         try Task.checkCancellation()
         let key = try connection.usableKey()
         let size = try VendorConnection.fileSize(of: url, limit: Self.maximumFileSize)
@@ -34,7 +38,16 @@ public struct OpenAITranscriber: Transcribing {
         if status == 429, Self.isOutOfCredit(data) { throw TranscriptionError.noCredit }
         try VendorConnection.check(status)
         struct Success: Decodable { let text: String }
-        return try VendorConnection.speech(try? JSONDecoder().decode(Success.self, from: data).text)
+        /// Empty or missing when OpenAI is not sure. Read on its own, so that it can never cost the transcript.
+        struct Spoken: Decodable {
+            struct Language: Decodable { let code: String }
+            let languages: [Language]
+        }
+        let decoder = JSONDecoder()
+        return Transcription(
+            text: try VendorConnection.speech(try? decoder.decode(Success.self, from: data).text),
+            languages: (try? decoder.decode(Spoken.self, from: data))?.languages.map(\.code) ?? []
+        )
     }
 
     /// Checks a key the user typed, before it is saved.

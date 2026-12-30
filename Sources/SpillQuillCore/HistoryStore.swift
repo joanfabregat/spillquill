@@ -39,9 +39,13 @@ public final class HistoryStore {
         guard added != target,
               let addedIndex = transcripts.firstIndex(where: { $0.id == added }),
               let targetIndex = transcripts.firstIndex(where: { $0.id == target }) else { return }
-        let old = transcripts[targetIndex]
+        let old = transcripts[targetIndex], new = transcripts[addedIndex]
+        let wasCorrected = old.original != nil || new.original != nil
         transcripts[targetIndex] = Transcript(
-            id: old.id, parts: old.pieces + transcripts[addedIndex].pieces, createdAt: old.createdAt, vendor: old.vendor
+            id: old.id, parts: old.pieces + new.pieces, createdAt: old.createdAt, vendor: old.vendor,
+            original: wasCorrected
+                ? [old, new].map { $0.original ?? $0.text }.filter { !$0.isEmpty }.joined(separator: " ")
+                : nil
         )
         transcripts.remove(at: addedIndex)
         try PrivateFiles.createDirectory(directory)

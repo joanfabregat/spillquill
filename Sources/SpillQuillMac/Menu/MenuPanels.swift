@@ -96,7 +96,7 @@ struct UpdateBanner: View {
 /// The app's icon and name, what it is doing, and how to dictate.
 struct MenuHeader: View {
     enum Badge {
-        case ready, recording, transcribing, waiting, problem
+        case ready, recording, transcribing, correcting, waiting, problem
         /// Ready, with Parakeet standing in for the chosen vendor.
         case offline
 
@@ -105,6 +105,7 @@ struct MenuHeader: View {
             case .ready: "Ready"
             case .recording: "Recording"
             case .transcribing: "Transcribing"
+            case .correcting: "Correcting"
             case .waiting: "Waiting"
             case .problem: "Needs attention"
             case .offline: "Offline"
@@ -115,7 +116,7 @@ struct MenuHeader: View {
             switch self {
             case .ready: .green
             case .recording: .red
-            case .transcribing: .orange
+            case .transcribing, .correcting: .orange
             case .waiting: .gray
             case .problem, .offline: .orange
             }

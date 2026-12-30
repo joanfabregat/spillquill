@@ -69,6 +69,18 @@ struct HistoryStoreTests {
         #expect(history.transcripts.count == 2)
     }
 
+    @Test func keepsTheOriginalWhenMoreIsAdded() throws {
+        let history = HistoryStore(directory: directory)
+        let first = Transcript(text: "Buy milk.")
+        let more = Transcript(text: "And bread.", original: "And cake, no, bread.")
+        try history.add(first)
+        try history.add(more)
+        try history.append(more.id, to: first.id)
+        #expect(history.transcripts.map(\.text) == ["Buy milk. And bread."])
+        #expect(history.transcripts.map(\.original) == ["Buy milk. And cake, no, bread."])
+        #expect(HistoryStore(directory: directory).transcripts == history.transcripts)
+    }
+
     @Test func onlyTheUserCanOpenTheFiles() throws {
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755]

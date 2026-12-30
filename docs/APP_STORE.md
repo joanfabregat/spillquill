@@ -39,11 +39,12 @@ Description:
 > • A vocabulary for names and unusual words
 > • Replacements for what you want written differently
 > • Your latest transcripts, one click away
+> • Optional corrections by a language model on your Mac, in English and French, with macOS 27.2 or later
 > • Statistics that show how much time you saved
 >
 > SpillQuill is open source. It has no account and no ads. Your recordings are deleted once they are transcribed.
 >
-> Parakeet is an optional download of about 656 MB. The online services need an account with that company.
+> Parakeet is an optional download of about 656 MB, and the model for corrections one of about 496 MB. The online services need an account with that company.
 
 Notes for the review:
 
@@ -51,7 +52,7 @@ Notes for the review:
 >
 > The microphone is only used while the user dictates. Audio is sent to OpenAI, Microsoft or Google only if the user enters their own API key for it and clicks Allow and Test below the text that explains it. With Parakeet, no audio is sent.
 >
-> The download contains model data for Core ML and no code.
+> The downloads contain model data for Core ML and Core AI, and no code. Corrections are off until the user turns them on, and are made on the Mac: no text is sent.
 
 ## Privacy answers
 

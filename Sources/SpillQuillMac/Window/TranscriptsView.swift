@@ -26,8 +26,9 @@ final class TranscriptsModel {
 
     var entries: [TranscriptEntry] { TranscriptEntry.list(history.transcripts, failed: recordings.pending) }
 
-    func copy(_ transcript: Transcript) {
-        copyText(transcript.text)
+    /// - Parameter text: the version that is shown.
+    func copy(_ transcript: Transcript, _ text: String) {
+        copyText(text)
         copiedID = transcript.id
         Task {
             try? await Task.sleep(for: .seconds(1.5))
@@ -111,8 +112,9 @@ struct TranscriptsView: View {
     private func card(_ transcript: Transcript) -> some View {
         let isHovered = window.hovered == transcript.id
         let isAppending = window.appendingTo == transcript.id
+        let text = window.shownText(of: transcript)
         return VStack(alignment: .leading, spacing: 8) {
-            Text(transcript.text)
+            Text(text)
                 .font(.system(size: 15, design: .serif))
                 .lineSpacing(3)
                 .textSelection(.enabled)
@@ -120,12 +122,12 @@ struct TranscriptsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 Text(transcript.createdAt.formatted(date: .omitted, time: .shortened)
-                    + " · " + Self.words(UsageStore.words(in: transcript.text)))
+                    + " · " + Self.words(UsageStore.words(in: text)) + (originalState(of: transcript).map { " · \($0)" } ?? ""))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer()
                 if isAppending {
-                    Label(window.state == .transcribing ? "Adding…" : "Listening…", systemImage: "mic.fill")
+                    Label(window.state == .recording ? "Listening…" : "Adding…", systemImage: "mic.fill")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -134,9 +136,10 @@ struct TranscriptsView: View {
                         Button("Add More", systemImage: "mic.badge.plus") { window.addMore(to: transcript) }
                             .disabled(window.isBusy)
                             .help("Dictate more and add it to the end of this transcript")
+                        if transcript.original != nil { originalButton(transcript) }
                         let isCopied = model.copiedID == transcript.id
                         Button(isCopied ? "Copied" : "Copy", systemImage: isCopied ? "checkmark" : "doc.on.doc") {
-                            model.copy(transcript)
+                            model.copy(transcript, text)
                         }
                     }
                     .controlSize(.small)
@@ -152,8 +155,21 @@ struct TranscriptsView: View {
             if inside { window.hovered = transcript.id } else if window.hovered == transcript.id { window.hovered = nil }
         }
         .contextMenu {
-            Button("Copy") { model.copy(transcript) }
+            Button("Copy") { model.copy(transcript, text) }
+            if transcript.original != nil { originalButton(transcript) }
             Button("Add More") { window.addMore(to: transcript) }.disabled(window.isBusy)
+        }
+    }
+
+    /// Nil for a transcript that was not corrected.
+    private func originalState(of transcript: Transcript) -> String? {
+        guard transcript.original != nil else { return nil }
+        return window.showingOriginal.contains(transcript.id) ? "Original" : "Corrected"
+    }
+
+    private func originalButton(_ transcript: Transcript) -> some View {
+        Button(window.showingOriginal.contains(transcript.id) ? "Show Corrected" : "Show Original", systemImage: "arrow.uturn.backward") {
+            window.toggleOriginal(of: transcript)
         }
     }
 
@@ -338,6 +354,10 @@ private struct DictationBar: View {
                 ProgressView().controlSize(.small)
                 Text("Transcribing…").font(.callout).fontWeight(.medium)
                 Button("Cancel") { window.cancel() }
+            case .correcting:
+                ProgressView().controlSize(.small)
+                Text("Correcting…").font(.callout).fontWeight(.medium)
+                Button("Use Original") { window.useOriginal() }
             case .askingPermission:
                 ProgressView().controlSize(.small)
                 Text("Waiting for microphone permission…").font(.callout)
