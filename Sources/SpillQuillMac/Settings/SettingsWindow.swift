@@ -4,12 +4,12 @@ import SwiftUI
 import SpillQuillCore
 
 enum SettingsPage: CaseIterable, Identifiable {
-    case general, dictation, vendors, languages, vocabulary, replacements, privacy, permissions
+    case general, dictation, vendors, languages, vocabulary, replacements, corrections, privacy, permissions
 
     /// The sidebar, in groups. The first group has no heading.
     static let groups: [(title: String?, pages: [SettingsPage])] = [
         (nil, [.general]),
-        ("Speech", [.dictation, .vendors, .languages, .vocabulary, .replacements]),
+        ("Speech", [.dictation, .vendors, .languages, .vocabulary, .replacements, .corrections]),
         ("Privacy & Access", [.privacy, .permissions]),
     ]
 
@@ -23,6 +23,7 @@ enum SettingsPage: CaseIterable, Identifiable {
         case .languages: "Languages"
         case .vocabulary: "Personal Dictionary"
         case .replacements: "Replacements"
+        case .corrections: "Corrections"
         case .privacy: "Privacy"
         case .permissions: "Permissions"
         }
@@ -36,6 +37,7 @@ enum SettingsPage: CaseIterable, Identifiable {
         case .languages: "globe"
         case .vocabulary: "text.book.closed.fill"
         case .replacements: "arrow.left.arrow.right"
+        case .corrections: "checkmark"
         case .privacy: "hand.raised.fill"
         case .permissions: "lock.shield.fill"
         }
@@ -50,6 +52,7 @@ enum SettingsPage: CaseIterable, Identifiable {
         case .languages: .blue
         case .vocabulary: .orange
         case .replacements: .green
+        case .corrections: .pink
         case .privacy: .indigo
         case .permissions: Color(white: 0.4)
         }
@@ -72,7 +75,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     init(
         settings: AppSettings, history: HistoryForm, shortcut: GlobalShortcut, vendors: VendorSetup,
-        sync: SettingsSync?, keySync: KeySync?, icons: MenuBarIconChoice, updates: Updates?, microphone: MicrophoneChoice,
+        corrections: CorrectionModel?, sync: SettingsSync?, keySync: KeySync?, icons: MenuBarIconChoice, updates: Updates?, microphone: MicrophoneChoice,
         system: SystemStatus,
         selectVendor: @escaping @MainActor (Vendor) -> Void,
         fix: @escaping @MainActor (Problem.Remedy) -> Void
@@ -83,8 +86,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             navigation: navigation, system: system, recorder: shortcutRecorder,
             languages: LanguagesForm(settings: settings), vocabulary: VocabularyForm(settings: settings),
             replacements: ReplacementsForm(settings: settings), history: history,
-            shortcut: shortcut, vendors: vendors, sync: sync, keySync: keySync, icons: icons, updates: updates,
-            microphone: microphone, settings: settings, selectVendor: selectVendor, fix: fix
+            shortcut: shortcut, vendors: vendors, corrections: corrections, sync: sync, keySync: keySync, icons: icons,
+            updates: updates, microphone: microphone, settings: settings, selectVendor: selectVendor, fix: fix
         )
         let hosting = NSHostingController(rootView: view)
         hosting.sceneBridgingOptions = [.title, .toolbars]
@@ -135,6 +138,7 @@ struct SettingsView: View {
     let history: HistoryForm
     let shortcut: GlobalShortcut
     let vendors: VendorSetup
+    let corrections: CorrectionModel?
     let sync: SettingsSync?
     let keySync: KeySync?
     let icons: MenuBarIconChoice
@@ -188,6 +192,7 @@ struct SettingsView: View {
         case .languages: LanguageSettings(form: languages)
         case .vocabulary: VocabularySettings(form: vocabulary)
         case .replacements: ReplacementSettings(form: replacements)
+        case .corrections: CorrectionSettings(model: corrections)
         case .privacy: PrivacySettings(
                 form: history, vendor: vendors.choice.current, usesICloud: sync?.isOn ?? false, syncsKeys: keySync?.isSyncing ?? false
             )

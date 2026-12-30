@@ -9,7 +9,8 @@ enum StatusIcon: CaseIterable {
     init(_ controller: DictationController) {
         self = switch controller.state {
         case .recording: .recording
-        case .transcribing: .transcribing
+        // The same dots go on, because a correction hardly takes any time.
+        case .transcribing, .correcting: .transcribing
         case .idle, .askingPermission:
             if controller.problem != nil {
                 .problem

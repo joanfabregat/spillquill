@@ -102,4 +102,79 @@ struct DictationProcessorTests {
         #expect(history.transcripts.isEmpty)
         #expect(recordings.pending == [recording])
     }
+
+    private func correcting(_ text: String, _ answer: @escaping @Sendable () async throws -> String) async throws -> Transcript {
+        try await DictationProcessor(
+            transcriber: FakeTranscriber { text }, settings: settings, history: history, recordings: recordings,
+            usage: usage, vendor: { .microsoft }, corrector: TextCorrector(model: FakeTextModel(answer))
+        ).process(recording)
+    }
+
+    @Test func correctsTheTextAndKeepsTheOriginal() async throws {
+        settings.setCorrectsText(true)
+        let transcript = try await correcting("On Tuesday, no, Wednesday.") { "On Wednesday." }
+        #expect(transcript.text == "On Wednesday.")
+        #expect(transcript.original == "On Tuesday, no, Wednesday.")
+        #expect(transcript.vendor == .microsoft)
+        #expect(history.transcripts == [transcript])
+        #expect(!audioExists)
+        // What was said, not what was left of it.
+        #expect(usage.entries.map(\.words) == [4])
+    }
+
+    @Test func correctsNothingUntilTurnedOn() async throws {
+        let transcript = try await correcting("He go home.") { "He goes home." }
+        #expect(transcript.text == "He go home.")
+        #expect(transcript.original == nil)
+    }
+
+    @Test func leavesOtherLanguagesAlone() async throws {
+        settings.setCorrectsText(true)
+        let transcript = try await correcting("Ich habe ins Kino gegangen.") { "Je suis allé au cinéma." }
+        #expect(transcript.text == "Ich habe ins Kino gegangen.")
+        #expect(transcript.original == nil)
+    }
+
+    @Test func usesTheOriginalWhenTheUserDoesNotWait() async throws {
+        settings.setCorrectsText(true)
+        let processor = DictationProcessor(
+            transcriber: FakeTranscriber { "He go home." }, settings: settings, history: history, recordings: recordings,
+            usage: usage, vendor: { .microsoft }, corrector: TextCorrector(model: FakeTextModel {
+                try await Task.sleep(for: .seconds(20))
+                return "He goes home."
+            })
+        )
+        var isCorrecting = false
+        let task = Task { try await processor.process(recording) { isCorrecting = true } }
+        while !isCorrecting { try await Task.sleep(for: .milliseconds(1)) }
+        processor.skipCorrection()
+        let transcript = try await task.value
+        #expect(transcript.text == "He go home.")
+        #expect(history.transcripts == [transcript])
+        #expect(!audioExists)
+    }
+
+    @Test func aFailedCorrectionLosesNothing() async throws {
+        settings.setCorrectsText(true)
+        let transcript = try await correcting("He go home.") { throw CocoaError(.fileNoSuchFile) }
+        #expect(transcript.text == "He go home.")
+        #expect(transcript.original == nil)
+        #expect(history.transcripts == [transcript])
+        #expect(recordings.pending.isEmpty)
+    }
+
+    @Test func savesTheTextBeforeCorrectingIt() async throws {
+        settings.setCorrectsText(true)
+        let history = history
+        let transcript = try await correcting("He go home.") {
+            await MainActor.run {
+                #expect(history.transcripts.map(\.text) == ["He go home."])
+                try? history.clear()
+            }
+            return "He goes home."
+        }
+        #expect(transcript.text == "He goes home.")
+        // Cleared by the user in the meantime, so it does not come back.
+        #expect(history.transcripts.isEmpty)
+    }
 }

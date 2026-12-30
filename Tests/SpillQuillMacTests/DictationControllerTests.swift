@@ -62,6 +62,47 @@ struct DictationControllerTests {
         #expect(controller.problem == nil)
     }
 
+    private func dictateUntilCorrecting() async {
+        processor.corrects = true
+        controller.toggle()
+        controller.toggle()
+        #expect(await eventually { processor.isWaiting })
+        processor.finish(.success("On Tuesday, no, Wednesday."))
+        #expect(await eventually { controller.state == .correcting })
+        #expect(output.pasted.isEmpty)
+    }
+
+    @Test func pastesTheCorrectedText() async {
+        await dictateUntilCorrecting()
+        controller.start()
+        #expect(switches.beeps == 1)
+        // Only while transcribing, because the audio is gone by now.
+        controller.cancelTranscription()
+        #expect(controller.state == .correcting)
+        processor.finishCorrection("On Wednesday.")
+        #expect(await eventually { controller.state == .idle })
+        #expect(output.pasted == ["On Wednesday."])
+        #expect(!cancelKey.isArmed)
+    }
+
+    @Test func escapeUsesTheOriginalWhileCorrecting() async throws {
+        await dictateUntilCorrecting()
+        let escape = try #require(cancelKey.action)
+        escape()
+        #expect(await eventually { controller.state == .idle })
+        #expect(output.pasted == ["On Tuesday, no, Wednesday."])
+        #expect(recordings.pending.isEmpty)
+        #expect(controller.problem == nil)
+        controller.useOriginal()
+        #expect(controller.state == .idle)
+    }
+
+    @Test func quittingWhileCorrectingKeepsNoAudio() async {
+        await dictateUntilCorrecting()
+        controller.prepareToQuit()
+        #expect(recordings.pending.isEmpty)
+    }
+
     @Test func theWindowKeepsItsDictationsToItself() async {
         controller.toggle(into: .window)
         #expect(controller.destination == .window)

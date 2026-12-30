@@ -2,4 +2,6 @@ Thank you for trying SpillQuill.
 
 Hold your dictation shortcut, speak, and let go: the text is on the clipboard, ready to paste with Command-V. Try Parakeet, which runs on your Mac, or an online engine with your own API key.
 
+New: Corrections, in Settings. On macOS 27.2 or later, a small language model on your Mac fixes mistakes, understands "on Tuesday, no, Wednesday" and writes spoken emojis. It only knows English and French, so leave it off for other languages. Tell us when it changes something it should not.
+
 Tell us what does not work, or what you miss, with the feedback button in TestFlight or in an issue at https://github.com/joanfabregat/spillquill/issues

@@ -113,6 +113,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         case .askingPermission: (.waiting, "Waiting for microphone permission…")
         case .recording: (.recording, "Press \(keys) again to stop, or Escape to cancel.")
         case .transcribing: (.transcribing, "Your text is on its way. Press Escape to cancel.")
+        case .correcting: (.correcting, "Improving your text. Press Escape to use the original.")
         }
     }
 
@@ -133,6 +134,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
                 controller.cancelTranscription()
             }
             .toolTip = "Keeps the recording, so that you can retry it"
+        }
+        if controller.state == .correcting {
+            addWithShortcut("Use Original", key: "\u{1B}", modifiers: [], shown: "esc") { [controller] in
+                controller.useOriginal()
+            }
         }
         if let notice = controller.notice { addText(notice) }
         if let problem = controller.problem {
@@ -187,7 +193,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         // In the same order as on the Speech to Text page.
         for vendor in Vendor.byAccuracy(vendors.inOrder) {
             // A recording that was already sent cannot change vendors.
-            let item = add(vendor.name, isEnabled: controller.state != .transcribing) { [actions] in
+            let item = add(vendor.name, isEnabled: controller.state != .transcribing && controller.state != .correcting) { [actions] in
                 actions.selectVendor(vendor)
             }
             if vendor.measuredAccuracy != nil {
@@ -228,6 +234,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         item.attributedTitle = Self.title(title, trailing: time, tab: trailingTab)
         item.toolTip = transcript.text
         item.setAccessibilityHelp("Copies the full transcript")
+        guard let original = transcript.original else { return }
+        // Takes the place of the other one while Option is held.
+        let alternateTitle = Self.fitting(MenuText.title(for: "Copy Original: \(original)"), before: time, tab: trailingTab)
+        let alternate = add(alternateTitle, modifiers: .option) { [actions] in actions.copy(original) }
+        alternate.attributedTitle = Self.title(alternateTitle, trailing: time, tab: trailingTab)
+        alternate.toolTip = original
+        alternate.setAccessibilityHelp("Copies the text before it was corrected")
+        alternate.isAlternate = true
     }
 
     private func addFailed(_ recording: Recording) {

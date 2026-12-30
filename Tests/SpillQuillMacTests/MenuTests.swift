@@ -43,6 +43,23 @@ struct MenuTests {
         return (menu, controller)
     }
 
+    @Test func holdingOptionCopiesTheOriginal() throws {
+        try history.add(Transcript(text: "On Wednesday.", original: "On Tuesday, no, Wednesday."))
+        try history.add(Transcript(text: "Not corrected."))
+        let copied = Copied()
+        let (menu, _) = makeMenu(copied: copied)
+        let alternates = menu.menu.items.indices.filter { menu.menu.items[$0].isAlternate }
+        #expect(alternates.count == 1)
+        let index = try #require(alternates.first)
+        // An alternate has to follow the item it replaces.
+        for item in [menu.menu.items[index - 1], menu.menu.items[index]] {
+            NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        }
+        #expect(copied.texts == ["On Wednesday.", "On Tuesday, no, Wednesday."])
+        #expect(menu.menu.items[index].keyEquivalentModifierMask == .option)
+        #expect(menu.menu.items[index].title.hasPrefix("Copy Original: On"))
+    }
+
     @Test func listsTheEnginesThatAreReady() throws {
         let (menu, _) = makeMenu()
         #expect(menu.menu.items.contains { $0.title == "Speech to Text" })

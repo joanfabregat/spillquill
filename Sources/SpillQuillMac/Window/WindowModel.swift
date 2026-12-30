@@ -13,6 +13,8 @@ final class WindowModel {
     @ObservationIgnored var onStatisticsToggled: (@MainActor (Bool) -> Void)?
     /// The card under the pointer, which shows its buttons.
     var hovered: UUID?
+    /// The corrected transcripts that show their original instead.
+    private(set) var showingOriginal: Set<UUID> = []
 
     private(set) var state = DictationController.State.idle
     private(set) var destination = DictationController.Destination.cursor
@@ -21,6 +23,7 @@ final class WindowModel {
     @ObservationIgnored private let toggle: @MainActor (DictationController.Destination) -> Void
     @ObservationIgnored private let cancelRecording: @MainActor () -> Void
     @ObservationIgnored private let cancelTranscribing: @MainActor () -> Void
+    @ObservationIgnored let useOriginal: @MainActor () -> Void
     @ObservationIgnored let level: @MainActor () -> Double
     @ObservationIgnored let openSettings: @MainActor () -> Void
 
@@ -28,12 +31,14 @@ final class WindowModel {
         toggle: @escaping @MainActor (DictationController.Destination) -> Void,
         cancelRecording: @escaping @MainActor () -> Void,
         cancelTranscribing: @escaping @MainActor () -> Void,
+        useOriginal: @escaping @MainActor () -> Void = {},
         level: @escaping @MainActor () -> Double,
         openSettings: @escaping @MainActor () -> Void
     ) {
         self.toggle = toggle
         self.cancelRecording = cancelRecording
         self.cancelTranscribing = cancelTranscribing
+        self.useOriginal = useOriginal
         self.level = level
         self.openSettings = openSettings
     }
@@ -46,6 +51,13 @@ final class WindowModel {
     }
 
     var isBusy: Bool { state != .idle }
+
+    func toggleOriginal(of transcript: Transcript) { showingOriginal.formSymmetricDifference([transcript.id]) }
+
+    /// The version of the text that its card shows, which is also the one to copy.
+    func shownText(of transcript: Transcript) -> String {
+        showingOriginal.contains(transcript.id) ? transcript.original ?? transcript.text : transcript.text
+    }
 
     /// The transcript that the current dictation adds to, if any.
     var appendingTo: UUID? {
@@ -63,6 +75,7 @@ final class WindowModel {
         switch state {
         case .recording, .askingPermission: cancelRecording()
         case .transcribing: cancelTranscribing()
+        case .correcting: useOriginal()
         case .idle: break
         }
     }

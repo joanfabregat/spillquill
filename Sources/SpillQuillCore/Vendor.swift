@@ -181,29 +181,29 @@ public final class ChosenVendorTranscriber: Transcribing {
     public func transcription(fileAt url: URL, options: TranscriptionOptions) async throws -> Transcription {
         guard let vendor = choice.current, transcribers[vendor] != nil else { throw TranscriptionError.missingAPIKey }
         if fallback?.isActive == true, transcribers[.parakeet] != nil {
-            return Transcription(text: try await transcribe(url, with: .parakeet, options: options), vendor: .parakeet)
+            return try await transcribe(url, with: .parakeet, options: options)
         }
         do {
-            return Transcription(text: try await transcribe(url, with: vendor, options: options), vendor: vendor)
+            return try await transcribe(url, with: vendor, options: options)
         } catch let error as VendorError where ParakeetFallback.isConnectivityProblem(error.reason) {
             // The same recording again, on this Mac. Parakeet may have been removed in the meantime.
             guard fallback?.replaceable == vendor, transcribers[.parakeet] != nil else { throw error }
-            return Transcription(text: try await transcribe(url, with: .parakeet, options: options), vendor: .parakeet)
+            return try await transcribe(url, with: .parakeet, options: options)
         }
     }
 
-    private func transcribe(_ url: URL, with vendor: Vendor, options: TranscriptionOptions) async throws -> String {
+    private func transcribe(_ url: URL, with vendor: Vendor, options: TranscriptionOptions) async throws -> Transcription {
         guard let transcriber = transcribers[vendor] else { throw TranscriptionError.missingAPIKey }
         do {
             guard RecordingFormat(of: url) != vendor.recordingFormat else {
-                return try await transcriber.transcribe(fileAt: url, options: options)
+                return try await transcriber.transcription(fileAt: url, options: options).made(by: vendor)
             }
             // Made for another vendor.
             let converted = temporaryDirectory
                 .appending(path: "spillquill-audio-\(UUID().uuidString).\(vendor.recordingFormat.rawValue)")
             defer { try? FileManager.default.removeItem(at: converted) }
             try await Task.detached { try RecordingFile.convert(url, to: converted) }.value
-            return try await transcriber.transcribe(fileAt: converted, options: options)
+            return try await transcriber.transcription(fileAt: converted, options: options).made(by: vendor)
         } catch let reason as TranscriptionError {
             throw VendorError(vendor: vendor, reason: reason)
         }

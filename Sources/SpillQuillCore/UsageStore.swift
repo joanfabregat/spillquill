@@ -76,7 +76,7 @@ public final class UsageStore {
     }
 
     /// Also works for languages without spaces between words.
-    public static func words(in text: String) -> Int {
+    public nonisolated static func words(in text: String) -> Int {
         var count = 0
         text.enumerateSubstrings(in: text.startIndex..., options: [.byWords, .substringNotRequired]) { _, _, _, _ in
             count += 1

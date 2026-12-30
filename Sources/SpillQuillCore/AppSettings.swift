@@ -19,6 +19,9 @@ public final class AppSettings {
     /// Whether a transcript is fitted to the text before the cursor, with `ContextFit`. Only for this device.
     public private(set) var fitsContext = true
 
+    /// Whether `TextCorrector` corrects each transcript. Only for this device, which needs the language model for it.
+    public private(set) var correctsText = false
+
     /// Called after a change to anything that is synced.
     @ObservationIgnored var onChange: (() -> Void)?
 
@@ -31,6 +34,7 @@ public final class AppSettings {
         static let microsoftEndpoint = "microsoftEndpoint"
         static let leavesOutFillers = "leavesOutFillers"
         static let fitsContext = "fitsContext"
+        static let correctsText = "correctsText"
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -42,6 +46,7 @@ public final class AppSettings {
         microsoftEndpoint = defaults.string(forKey: Key.microsoftEndpoint) ?? ""
         leavesOutFillers = defaults.object(forKey: Key.leavesOutFillers) as? Bool ?? true
         fitsContext = defaults.object(forKey: Key.fitsContext) as? Bool ?? true
+        correctsText = defaults.object(forKey: Key.correctsText) as? Bool ?? false
         if let data = defaults.object(forKey: Key.replacements) as? Data {
             replacements = (try? JSONDecoder().decode([Replacement].self, from: data)) ?? []
         }
@@ -69,6 +74,11 @@ public final class AppSettings {
     public func setFitsContext(_ value: Bool) {
         fitsContext = value
         defaults.set(value, forKey: Key.fitsContext)
+    }
+
+    public func setCorrectsText(_ value: Bool) {
+        correctsText = value
+        defaults.set(value, forKey: Key.correctsText)
     }
 
     public func setLeavesOutFillers(_ value: Bool) {

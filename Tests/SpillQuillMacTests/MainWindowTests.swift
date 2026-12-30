@@ -30,6 +30,16 @@ struct MainWindowTests {
         #expect(!window.isBusy)
     }
 
+    @Test func aCardShowsTheOriginalOnRequest() {
+        let window = model()
+        let transcript = Transcript(text: "On Wednesday.", original: "On Tuesday, no, Wednesday.")
+        #expect(window.shownText(of: transcript) == "On Wednesday.")
+        window.toggleOriginal(of: transcript)
+        #expect(window.shownText(of: transcript) == "On Tuesday, no, Wednesday.")
+        window.toggleOriginal(of: transcript)
+        #expect(window.shownText(of: transcript) == "On Wednesday.")
+    }
+
     @Test func settingsAreGroupedLikeSystemSettings() {
         // Each page once.
         #expect(SettingsPage.groups.flatMap(\.pages).count == SettingsPage.allCases.count)

@@ -6,12 +6,16 @@ import SpillQuillCore
 @testable import SpillQuillMac
 
 final class FakeModel: LocalModel {
-    let isDownloaded = false
+    let isDownloaded: Bool
     let steps: [Double]
     let calls = Mutex<[String]>([])
     let result: @Sendable () async throws -> Void
 
-    init(steps: [Double] = [], _ result: @escaping @Sendable () async throws -> Void = {}) { (self.steps, self.result) = (steps, result) }
+    init(
+        steps: [Double] = [], isDownloaded: Bool = false, _ result: @escaping @Sendable () async throws -> Void = {}
+    ) {
+        (self.steps, self.isDownloaded, self.result) = (steps, isDownloaded, result)
+    }
 
     private func log(_ call: String) { calls.withLock { $0.append(call) } }
     func download(progress: @escaping @Sendable (Double) -> Void) async throws {

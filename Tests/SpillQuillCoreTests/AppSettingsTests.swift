@@ -35,6 +35,12 @@ struct AppSettingsTests {
         #expect(!AppSettings(defaults: storage.defaults).fitsContext)
     }
 
+    @Test func correctsTextOnlyAfterItIsTurnedOn() {
+        #expect(!AppSettings(defaults: storage.defaults).correctsText)
+        AppSettings(defaults: storage.defaults).setCorrectsText(true)
+        #expect(AppSettings(defaults: storage.defaults).correctsText)
+    }
+
     @Test func toleratesDamagedData() throws {
         storage.defaults.set(["en", 4, "nonsense", "en"], forKey: "transcriptionLanguages")
         storage.defaults.set(["Good", "<bad>", Date()], forKey: "vocabulary")

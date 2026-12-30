@@ -6,6 +6,8 @@ enum AppIdentity {
 
     static let website = URL(string: "https://spillquill.joanfabregat.com")!
     static let privacyPolicy = URL(string: "https://spillquill.joanfabregat.com/privacy")!
+    /// The model that corrects text, with how it was made and tested.
+    static let spillCheck = URL(string: "https://huggingface.co/joanfabregat/spillcheck-0.8b")!
     /// How the engines were compared.
     static let accuracyTest = URL(string: "https://github.com/joanfabregat/spillquill/blob/main/docs/ACCURACY.md")!
 

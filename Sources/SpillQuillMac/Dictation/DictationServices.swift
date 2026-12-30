@@ -34,7 +34,10 @@ protocol RecordingLibrary: AnyObject {
 
 @MainActor
 protocol RecordingProcessing {
-    func process(_ recording: Recording) async throws -> Transcript
+    /// `onCorrecting` is called once the transcript is saved, if it is going to be corrected.
+    func process(_ recording: Recording, onCorrecting: @MainActor () -> Void) async throws -> Transcript
+    /// Makes `process` return at once with the text as it was transcribed.
+    func skipCorrection()
 }
 
 enum PasteOutcome {
@@ -59,7 +62,7 @@ extension TextOutput {
     func restoreNow() {}
 }
 
-/// The Escape key, taken over only while recording or transcribing.
+/// The Escape key, taken over only while a dictation is going on.
 @MainActor
 protocol CancelKey: AnyObject {
     func arm(_ action: @escaping @MainActor @Sendable () -> Void)

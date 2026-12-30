@@ -123,6 +123,17 @@ struct MicrosoftTranscriberTests {
         #expect(uploads.contents.isEmpty)
     }
 
+    @Test func readsTheLanguages() async throws {
+        let body = #"{"combinedPhrases":[{"text":"Hello"}],"phrases":[{"locale":"en-US"},{"locale":"en-US"},{}]}"#
+        let connection = VendorConnection(
+            keyStore: FakeKeyStore(), session: StubProtocol.session(answering: .http(200, body)),
+            temporaryDirectory: uploads.url
+        )
+        let result = try await MicrosoftTranscriber(connection: connection, endpoint: { "westeurope" })
+            .transcription(fileAt: files.file("a.ogg"), options: .init())
+        #expect(result == Transcription(text: "Hello", languages: ["en"]))
+    }
+
     @Test func namesNoLanguageWhenThereAreSeveral() async throws {
         _ = try await transcribe(
             .http(200, #"{"combinedPhrases":[{"text":"Hello"}]}"#), options: .init(languages: ["en", "fr"])

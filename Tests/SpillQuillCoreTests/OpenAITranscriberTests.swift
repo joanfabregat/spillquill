@@ -53,6 +53,19 @@ struct OpenAITranscriberTests {
         #expect(uploads.contents.isEmpty)
     }
 
+    @Test(arguments: [
+        (#"{"text":"Hello","languages":[{"code":"en"},{"code":"fr"}]}"#, ["en", "fr"]),
+        (#"{"text":"Hello","languages":[]}"#, []),
+        (#"{"text":"Hello"}"#, []),
+        // Not what the documentation says, but no reason to lose the text.
+        (#"{"text":"Hello","languages":["en"]}"#, []),
+    ])
+    func readsTheLanguages(body: String, expected: [String]) async throws {
+        let result = try await transcriber(.http(200, body))
+            .transcription(fileAt: audio.file("a.m4a"), options: TranscriptionOptions())
+        #expect(result == Transcription(text: "Hello", languages: expected))
+    }
+
     @Test func omitsEmptyHints() async throws {
         _ = try await transcriber(.http(200, #"{"text":"Hello"}"#))
             .transcribe(fileAt: audio.file("a.m4a"), options: TranscriptionOptions())
